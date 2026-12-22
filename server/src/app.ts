@@ -1,0 +1,31 @@
+import express, { type ErrorRequestHandler } from "express";
+import { rateLimit } from "express-rate-limit";
+import helmet from "helmet";
+import type pg from "pg";
+import { contactRoutes } from "./contacts/routes.js";
+
+const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
+  // Errors from the body parser carry a 4xx status; everything else is our fault.
+  const status = typeof err?.status === "number" && err.status < 500 ? err.status : 500;
+  if (status === 500) console.error(err);
+  res.status(status).json({ error: status === 500 ? "Something went wrong" : "Invalid request" });
+};
+
+/** Builds the app without listening, so tests can drive it directly. */
+export function createApp(pool: pg.Pool) {
+  const app = express();
+  app.use(helmet());
+  app.use(rateLimit({ windowMs: 60_000, limit: 300, standardHeaders: "draft-8", legacyHeaders: false }));
+  app.use(express.json({ limit: "100kb" }));
+
+  app.get("/api/health", async (_req, res) => {
+    await pool.query("SELECT 1");
+    res.json({ status: "ok" });
+  });
+  app.use("/api/contacts", contactRoutes(pool));
+  app.use((_req, res) => {
+    res.status(404).json({ error: "Not found" });
+  });
+  app.use(errorHandler);
+  return app;
+}
