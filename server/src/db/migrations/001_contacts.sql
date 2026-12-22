@@ -1,3 +1,4 @@
+-- Phase 1 table. IF NOT EXISTS lets databases created in Phase 1 pass through.
 CREATE TABLE IF NOT EXISTS contacts (
   id          INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   name        TEXT NOT NULL CHECK (char_length(name) BETWEEN 1 AND 100),

@@ -5,7 +5,7 @@ Each phase ends with working, tested software and one commit or more.
 | # | Phase | You can then | Interview topics |
 |---|---|---|---|
 | 1 | Contacts (done) | Add, list, delete; duplicates blocked | REST, SQL constraints, validation |
-| 2 | Accounts and security | Sign up, log in, see only your data | Password hashing, sessions, CSRF |
+| 2 | Accounts and security (built, verify locally) | Sign up, log in, see only your data | Password hashing, sessions, CSRF |
 | 3 | CSV import | Import with preview and per-row errors | Parsing untrusted files, transactions |
 | 4 | Resume | Upload a PDF, review extracted skills | File uploads, LLM structured output |
 | 5 | Ranking | Describe a goal, get contacts ranked with reasons | Scoring, embeddings, evaluation |
@@ -24,11 +24,12 @@ Items marked (later) do not exist yet.
 ```
 outreachai/
   client/src/            React app
-    pages/  components/  (later)
+    pages/               login and contacts
+    components/          (later)
   server/src/
-    contacts/            one folder per feature
-    db/                  schema, pool, seed
-    auth/ resume/ ranking/ drafts/ mail/   (later)
+    auth/ contacts/      one folder per feature
+    db/                  migrations, pool, seed
+    resume/ ranking/ drafts/ mail/   (later)
   server/test/
   n8n/                   exported workflows (later)
   samples/               fictional CSV and resume (later)
@@ -75,7 +76,9 @@ and n8n in Phase 8.
   not link billing for the Scaled tier.
 - **n8n.** The self-hosted Community edition is free for personal use. It is
   source-available, not open source. It will never be able to send email on its own.
-- **GitHub Actions.** Use a public repository to keep it free without minute limits.
+- **GitHub Actions.** A private repository on GitHub Free has a monthly included
+  allowance, ample for this project. With no payment method on file, runs stop
+  when it is used up, so there is no charge.
 
 ## Phase 1 explained
 
@@ -108,7 +111,43 @@ that the behaviour depends on.
 **Why no ORM?** Five columns do not justify one, and you learn SQL. The cost is
 that row types are asserted by hand, not checked.
 
-**Why is `schema.sql` not a migration system?** `CREATE TABLE IF NOT EXISTS`
-cannot change an existing table. Phase 2 adds versioned migrations.
+**What was missing?** Login (added in Phase 2), pagination and editing contacts.
 
-**What is missing?** Login, pagination and editing contacts.
+## Phase 2 explained
+
+**What:** accounts, login and logout, and contacts that belong to one user.
+
+**Why now:** resumes, drafts and Gmail tokens are private. Ownership is much
+cheaper to add before those tables exist.
+
+**Follow one request:** the browser sends its cookie > `csrf.ts` checks writes >
+`requireAuth` hashes the token and finds the user > the route passes that user's
+id to the repository > SQL filters on `user_id`. The id never comes from input.
+
+### Interview questions
+
+**Why Argon2id and not SHA-256 for passwords?** SHA-256 is fast, which helps an
+attacker guess. Argon2id is deliberately slow and memory-hungry. A random salt
+makes equal passwords hash differently.
+
+**Then why SHA-256 for session tokens?** A token is 256 random bits, so it
+cannot be guessed. A slow hash would only slow every request.
+
+**Why sessions instead of JWTs?** Logout must revoke access at once. A JWT stays
+valid until it expires unless you add server state, which is a session again.
+The cost is a database lookup per request.
+
+**XSS against CSRF?** XSS runs an attacker's script in your page. HttpOnly stops
+it reading the cookie, though not acting while the page is open. CSRF makes your
+browser send a request from another site. SameSite and a custom header stop it.
+
+**Why 404, not 403, for someone else's contact?** 403 would confirm it exists.
+
+**What does a migration add over `schema.sql`?** Each change runs once, in order,
+in a transaction. 002 also preserves Phase 1 rows until an account claims them.
+
+**Why can two users save the same email?** Uniqueness is now `(user_id, email)`.
+
+**What would you change for production?** HTTPS with `NODE_ENV=production`, a
+shared rate-limit store, per-account throttling, password reset and email
+verification, and a check of passwords against known breaches.

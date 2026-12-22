@@ -1,16 +1,42 @@
+export type User = { id: number; email: string };
 export type Contact = { id: number; name: string; email: string; company: string; role: string };
 export type NewContact = Omit<Contact, "id">;
+export type Credentials = { email: string; password: string };
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, { headers: { "Content-Type": "application/json" }, ...init });
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
+// The session cookie is sent automatically; scripts never see it.
+async function request<T>(path: string, method = "GET", body?: unknown, asUser?: number): Promise<T> {
+  const res = await fetch(path, {
+    method,
+    headers: {
+      "Content-Type": "application/json",
+      "X-OutreachAI-CSRF": "1",
+      ...(asUser === undefined ? {} : { "X-OutreachAI-User": String(asUser) }),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  // Another tab switched accounts: start over with the right one.
+  if (res.status === 412) window.location.reload();
   if (!res.ok) {
-    const body = await res.json().catch(() => null);
-    throw new Error(body?.error ?? "Cannot reach the server");
+    const data = await res.json().catch(() => null);
+    throw new ApiError(data?.error ?? "Cannot reach the server", res.status);
   }
   return (res.status === 204 ? undefined : await res.json()) as T;
 }
 
-export const listContacts = () => request<Contact[]>("/api/contacts");
-export const addContact = (contact: NewContact) =>
-  request<Contact>("/api/contacts", { method: "POST", body: JSON.stringify(contact) });
-export const removeContact = (id: number) => request<void>(`/api/contacts/${id}`, { method: "DELETE" });
+export const currentUser = () => request<User>("/api/auth/me");
+export const register = (details: Credentials) => request<User>("/api/auth/register", "POST", details);
+export const login = (details: Credentials) => request<User>("/api/auth/login", "POST", details);
+export const logout = () => request<void>("/api/auth/logout", "POST");
+
+// Contact calls name the user on screen, so a stale tab cannot write to another account.
+export const listContacts = (userId: number) => request<Contact[]>("/api/contacts", "GET", undefined, userId);
+export const addContact = (userId: number, contact: NewContact) =>
+  request<Contact>("/api/contacts", "POST", contact, userId);
+export const removeContact = (userId: number, id: number) =>
+  request<void>(`/api/contacts/${id}`, "DELETE", undefined, userId);
