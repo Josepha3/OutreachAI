@@ -7,12 +7,14 @@ import { authRoutes } from "./auth/routes.js";
 import { requireAuth } from "./auth/session.js";
 import { contactRoutes } from "./contacts/routes.js";
 import { requireCsrfHeader } from "./csrf.js";
+import { importRoutes } from "./import/routes.js";
 
 const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
   // Errors from the body parser carry a 4xx status; everything else is our fault.
   const status = typeof err?.status === "number" && err.status < 500 ? err.status : 500;
   if (status === 500) console.error(err);
-  res.status(status).json({ error: status === 500 ? "Something went wrong" : "Invalid request" });
+  const message = status === 413 ? "That is too large" : status === 500 ? "Something went wrong" : "Invalid request";
+  res.status(status).json({ error: message });
 };
 
 /** Builds the app without listening, so tests can drive it directly. */
@@ -33,6 +35,7 @@ export function createApp(pool: pg.Pool) {
     res.json({ status: "ok" });
   });
   app.use("/api/auth", authRoutes(pool));
+  app.use("/api/contacts/import", requireAuth(pool), importRoutes(pool));
   app.use("/api/contacts", requireAuth(pool), contactRoutes(pool));
   app.use((_req, res) => {
     res.status(404).json({ error: "Not found" });

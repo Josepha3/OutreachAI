@@ -1,0 +1,7 @@
+name,email,company,role,notes
+Noah Lindqvist,noah.lindqvist@fernlabs.example,Fern Labs,Recruiter,fine
+,missing.name@fernlabs.example,Fern Labs,Recruiter,no name
+Bad Email,not-an-email,Fern Labs,Recruiter,bad email
+Noah Again,NOAH.LINDQVIST@fernlabs.example,Fern Labs,Recruiter,repeats row 2
+Priya Raman,priya.raman@northwind.example,Northwind Labs,University Recruiter,in the demo account
+Too Many,too.many@fernlabs.example,Fern Labs, Inc.,Recruiter,unquoted comma

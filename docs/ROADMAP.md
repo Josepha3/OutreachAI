@@ -5,8 +5,8 @@ Each phase ends with working, tested software and one commit or more.
 | # | Phase | You can then | Interview topics |
 |---|---|---|---|
 | 1 | Contacts (done) | Add, list, delete; duplicates blocked | REST, SQL constraints, validation |
-| 2 | Accounts and security (built, verify locally) | Sign up, log in, see only your data | Password hashing, sessions, CSRF |
-| 3 | CSV import | Import with preview and per-row errors | Parsing untrusted files, transactions |
+| 2 | Accounts and security (done) | Sign up, log in, see only your data | Password hashing, sessions, CSRF |
+| 3 | CSV import (built, verify locally) | Import with preview and per-row errors | Parsing untrusted files, transactions |
 | 4 | Resume | Upload a PDF, review extracted skills | File uploads, LLM structured output |
 | 5 | Ranking | Describe a goal, get contacts ranked with reasons | Scoring, embeddings, evaluation |
 | 6 | Drafts and demo mode | Generate, edit, approve; "send" to a fake mailbox | State machines, prompt injection |
@@ -27,12 +27,12 @@ outreachai/
     pages/               login and contacts
     components/          (later)
   server/src/
-    auth/ contacts/      one folder per feature
+    auth/ contacts/ import/   one folder per feature
     db/                  migrations, pool, seed
     resume/ ranking/ drafts/ mail/   (later)
   server/test/
   n8n/                   exported workflows (later)
-  samples/               fictional CSV and resume (later)
+  samples/               test CSV with errors; fictional resume (later)
   docs/
   .github/workflows/     CI
   docker-compose.yml
@@ -151,3 +151,44 @@ in a transaction. 002 also preserves Phase 1 rows until an account claims them.
 **What would you change for production?** HTTPS with `NODE_ENV=production`, a
 shared rate-limit store, per-account throttling, password reset and email
 verification, and a check of passwords against known breaches.
+
+## Phase 3 explained
+
+**What:** upload a CSV, preview every row's status, then import the good ones.
+
+**Why:** typing contacts one by one does not scale, and real files are messy.
+
+**Follow one file:** the browser reads it and posts it to `/preview` > login, CSRF
+and rate-limit checks > `parse.ts` decodes and validates > one query finds emails
+you already have > you confirm > the same bytes are posted again, re-checked and
+inserted.
+
+### Interview questions
+
+**Why not split each line on commas?** Quoted fields can contain commas and line
+breaks. Use a tested parser and spend your effort on validation.
+
+**Why upload the file twice instead of sending back the previewed rows?** The
+browser can be altered, so its "validated" rows cannot be trusted. It also keeps
+the server stateless. The cost is parsing twice.
+
+**Where is the transaction?** A single multi-row INSERT is already atomic, so an
+explicit BEGIN and COMMIT would add nothing. One test forces a row to fail and
+checks that nothing was saved. Several dependent statements would need one, as
+in the migrations.
+
+**What if the data changes between preview and import?** The unique constraint
+with `ON CONFLICT DO NOTHING` still skips duplicates, and the result reports the
+real counts.
+
+**Why sort by email before inserting?** Two overlapping imports that lock the
+same keys in opposite orders can deadlock. A shared order prevents it.
+
+**Why `unnest`?** One round trip and a fixed number of parameters, however many rows.
+
+**How do you protect against hostile files?** Byte, record, line and row limits,
+strict UTF-8, parameterised SQL, and a rate limit. Parsing is synchronous, so
+the limits also protect every other request.
+
+**What would you change for much larger files?** Stream the parse, run it as a
+background job and report progress.

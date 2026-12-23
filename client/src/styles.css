@@ -24,3 +24,13 @@ li div { display: grid; min-width: 0; overflow-wrap: anywhere; }
 small { color: var(--muted); font-weight: 400; }
 .bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .link { background: transparent; border-color: transparent; color: var(--accent); }
+a { color: var(--accent); }
+.import { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+input[type="file"] { width: 100%; min-width: 0; }
+.table { overflow: auto; max-height: 360px; border: 1px solid var(--line); border-radius: 8px; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); max-width: 220px; overflow-wrap: anywhere; }
+th { position: sticky; top: 0; background: var(--card); white-space: nowrap; }
+td small { display: block; min-width: 150px; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; }
+main > * { min-width: 0; }

@@ -11,14 +11,15 @@ export class ApiError extends Error {
 
 // The session cookie is sent automatically; scripts never see it.
 async function request<T>(path: string, method = "GET", body?: unknown, asUser?: number): Promise<T> {
+  const isFile = body instanceof Blob;
   const res = await fetch(path, {
     method,
     headers: {
-      "Content-Type": "application/json",
+      "Content-Type": isFile ? "text/csv" : "application/json",
       "X-OutreachAI-CSRF": "1",
       ...(asUser === undefined ? {} : { "X-OutreachAI-User": String(asUser) }),
     },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: body === undefined ? undefined : isFile ? body : JSON.stringify(body),
   });
   // Another tab switched accounts: start over with the right one.
   if (res.status === 412) window.location.reload();
@@ -40,3 +41,15 @@ export const addContact = (userId: number, contact: NewContact) =>
   request<Contact>("/api/contacts", "POST", contact, userId);
 export const removeContact = (userId: number, id: number) =>
   request<void>(`/api/contacts/${id}`, "DELETE", undefined, userId);
+
+export type ImportRow = NewContact & {
+  row: number;
+  status: "ready" | "invalid" | "duplicate_in_file" | "already_exists";
+  errors: string[];
+};
+export type ImportPreview = { rows: ImportRow[]; ignoredColumns: string[] };
+
+export const previewImport = (userId: number, file: Blob) =>
+  request<ImportPreview>("/api/contacts/import/preview", "POST", file, userId);
+export const importContacts = (userId: number, file: Blob) =>
+  request<{ imported: number; skipped: number }>("/api/contacts/import", "POST", file, userId);

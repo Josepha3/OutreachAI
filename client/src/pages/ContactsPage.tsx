@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { addContact, ApiError, type Contact, listContacts, logout, type NewContact, removeContact, type User } from "../api";
+import ImportContacts from "../components/ImportContacts";
 
 const empty: NewContact = { name: "", email: "", company: "", role: "" };
 const fields = [
@@ -89,6 +90,12 @@ export default function ContactsPage({ user, onSignedOut }: Props) {
       </form>
 
       {error && <p className="error" role="alert">{error}</p>}
+
+      <ImportContacts
+        userId={user.id}
+        onError={show}
+        onImported={async () => setContacts(await listContacts(user.id))}
+      />
 
       <section className="card">
         <h2>Contacts ({contacts.length})</h2>
