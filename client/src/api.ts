@@ -76,3 +76,18 @@ export const analyzeResume = (userId: number, file: Blob) =>
 export const saveResume = (userId: number, resume: Resume) =>
   request<{ resume: Resume }>("/api/resume", "PUT", resume, userId);
 export const deleteResume = (userId: number) => request<void>("/api/resume", "DELETE", undefined, userId);
+
+export type Factor = {
+  factor: "role" | "similarity" | "skills" | "company";
+  status: "match" | "partial" | "mismatch" | "unknown";
+  reason: string;
+};
+export type Ranked = Contact & { score: number | null; families: string[]; factors: Factor[] };
+export type Ranking = { results: Ranked[]; intent: string[]; semantic: boolean; warnings: string[]; truncated: boolean };
+
+export const getRankingState = (userId: number) =>
+  request<{ goal: string; selected: number[] }>("/api/ranking", "GET", undefined, userId);
+export const rankContacts = (userId: number, goal: string) =>
+  request<Ranking>("/api/ranking", "POST", { goal }, userId);
+export const saveSelection = (userId: number, contactIds: number[]) =>
+  request<{ selected: number[] }>("/api/ranking/selection", "PUT", { contactIds }, userId);

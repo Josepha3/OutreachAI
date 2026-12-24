@@ -18,17 +18,21 @@ export function ollamaConfig(env: NodeJS.ProcessEnv = process.env): Options {
   };
 }
 
-export function createOllamaChat(options: Options = {}): Chat {
-  const url = new URL(options.url ?? "http://127.0.0.1:11434");
-  const model = options.model ?? "qwen2.5:7b";
-  const timeoutMs = Math.min(options.timeoutMs ?? 180_000, 290_000);
-  const retryDelayMs = options.retryDelayMs ?? 1000;
-
-  // Resumes are personal data: refuse any setting that would send them off this machine.
+/** Resumes and contacts are personal data: refuse any setting that would send them off this machine. */
+export function localOllamaUrl(value: string | undefined, model: string): URL {
+  const url = new URL(value ?? "http://127.0.0.1:11434");
   if (!["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)) {
     throw new Error("OLLAMA_URL must point to this computer (127.0.0.1 or localhost)");
   }
-  if (/cloud$/i.test(model)) throw new Error("OLLAMA_MODEL must be a local model, not a cloud model");
+  if (/cloud$/i.test(model)) throw new Error("The Ollama model must be a local model, not a cloud model");
+  return url;
+}
+
+export function createOllamaChat(options: Options = {}): Chat {
+  const model = options.model ?? "qwen2.5:7b";
+  const url = localOllamaUrl(options.url, model);
+  const timeoutMs = Math.min(options.timeoutMs ?? 180_000, 290_000);
+  const retryDelayMs = options.retryDelayMs ?? 1000;
 
   async function send(request: ChatRequest, signal: AbortSignal): Promise<Response> {
     return fetch(new URL("/api/chat", url), {

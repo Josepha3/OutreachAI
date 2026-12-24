@@ -3,12 +3,14 @@ import express, { type ErrorRequestHandler } from "express";
 import { rateLimit } from "express-rate-limit";
 import helmet from "helmet";
 import type pg from "pg";
+import { createOllamaEmbedder, type Embedder } from "./ai/embed.js";
 import { createOllamaChat, ollamaConfig, type Chat } from "./ai/ollama.js";
 import { authRoutes } from "./auth/routes.js";
 import { requireAuth } from "./auth/session.js";
 import { contactRoutes } from "./contacts/routes.js";
 import { requireCsrfHeader } from "./csrf.js";
 import { importRoutes } from "./import/routes.js";
+import { rankingRoutes } from "./ranking/routes.js";
 import { resumeRoutes } from "./resume/routes.js";
 
 const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
@@ -20,7 +22,11 @@ const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
 };
 
 /** Builds the app without listening, so tests can drive it directly. */
-export function createApp(pool: pg.Pool, chat: Chat = createOllamaChat(ollamaConfig())) {
+export function createApp(
+  pool: pg.Pool,
+  chat: Chat = createOllamaChat(ollamaConfig()),
+  embedder: Embedder = createOllamaEmbedder(),
+) {
   const app = express();
   app.use(helmet());
   app.use(rateLimit({ windowMs: 60_000, limit: 300, standardHeaders: "draft-8", legacyHeaders: false }));
@@ -40,6 +46,7 @@ export function createApp(pool: pg.Pool, chat: Chat = createOllamaChat(ollamaCon
   app.use("/api/contacts/import", requireAuth(pool), importRoutes(pool));
   app.use("/api/contacts", requireAuth(pool), contactRoutes(pool));
   app.use("/api/resume", requireAuth(pool), resumeRoutes(pool, chat));
+  app.use("/api/ranking", requireAuth(pool), rankingRoutes(pool, embedder));
   app.use((_req, res) => {
     res.status(404).json({ error: "Not found" });
   });

@@ -5,9 +5,9 @@ import { drafts } from "../drafts";
 
 const MAX_BYTES = 2 * 1024 * 1024; // the server enforces this too
 
-type Props = { user: User; onSignedOut: () => void };
+type Props = { user: User; onSignedOut: () => void; onChanged: () => void };
 
-export default function ResumePage({ user, onSignedOut }: Props) {
+export default function ResumePage({ user, onSignedOut, onChanged }: Props) {
   const [saved, setSaved] = useState<Resume | null>(null);
   const [draft, setDraft] = useState<Resume | null>(() => drafts.get(user.id) ?? null); // edits not yet saved
   const [removed, setRemoved] = useState<string[]>([]);
@@ -77,6 +77,7 @@ export default function ResumePage({ user, onSignedOut }: Props) {
       setDraft(null);
       setRemoved([]);
       setStatus("Saved.");
+      onChanged();
     });
 
   async function remove() {
@@ -87,6 +88,7 @@ export default function ResumePage({ user, onSignedOut }: Props) {
       setDraft(null);
       setRemoved([]);
       setStatus("Deleted.");
+      onChanged();
     });
   }
 

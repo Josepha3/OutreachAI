@@ -2,7 +2,7 @@
 
 A web app for managing professional outreach: private contacts and AI resume analysis now; AI-drafted, human-approved email later.
 
-**Status:** Phase 4 of 10 (resume upload and AI skill extraction). See [docs/ROADMAP.md](docs/ROADMAP.md).
+**Status:** Phase 5 of 10 (contact ranking). See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 > Local use only. There is no HTTPS setup yet, so the API listens on 127.0.0.1.
 
@@ -51,6 +51,73 @@ Alternative: install Ollama inside Ubuntu with
 `curl -fsSL https://ollama.com/install.sh | sh`. It is simpler but will likely
 use only the CPU. Change the model with `OLLAMA_MODEL` in `.env`.
 
+## Contact ranking
+
+Describe a goal on the Ranking tab. Contacts are scored from 0 to 100, with a
+reason for each part, and you can filter, sort and select up to 50 for drafting.
+
+```bash
+ollama pull nomic-embed-text   # PowerShell, about 274 MB, Apache 2.0
+```
+
+Without it, ranking still works using rules alone and says so.
+
+| Part | Weight | How it is judged |
+|---|---|---|
+| Role | 40 | Job title against the kinds of people the goal asks for |
+| Similarity | 30 | Embedding of title and company against the goal (70%) and your background (30%) |
+| Skills | 15 | Your resume skills that appear in their title or company |
+| Company | 15 | Company named in your goal, or also on your resume |
+
+Each part is 0 to 1. **Unknown counts as 0.5**, between a match (1) and a
+mismatch (0.1), so missing data is not treated as bad. A contact with neither
+title nor company gets no score. Names and emails are never scored.
+
+Flow: goal and resume > embed (contacts cached) > cosine similarity > spread
+across your contacts > add the rule scores > explain each part.
+
+**No generative model is used for ranking.** It would cost one slow call per
+contact and could invent reasons. Explanations come from the rules that produced
+the score.
+
+**Why `nomic-embed-text`:** small, runs locally, Apache 2.0, 8k context, and
+designed to be given `search_query:` and `search_document:` prefixes.
+
+**Caching:** contact vectors are stored with a hash of model + text. A changed
+title, company or model recomputes that entry; deleting a contact deletes it.
+Goal and resume are embedded fresh each time and rankings are not stored, so a
+resume change cannot leave stale results. Identical titles are embedded once, in
+batches of 64.
+
+**Limitations:** contacts hold only a title and company, so evidence is thin.
+Title rules are English keywords and will miss or misread some. Negation in
+goals is only handled in simple forms. Similarity scores are relative to your
+own contacts. Weights were chosen by hand and are not learned from reply data.
+Only the newest 2,000 contacts are ranked.
+
+### Performance and quality
+
+```bash
+npm run rank:bench            # your real model
+npm run rank:bench -- --fake  # overhead only
+```
+
+The benchmark uses the test database. Measured **without a real model** (2-vCPU
+Linux cloud machine, PostgreSQL 16, stand-in 768-number vectors), so AI time is
+excluded:
+
+| Contacts | First run | Cached run |
+|---|---|---|
+| 10 | 29 ms | 7 ms |
+| 100 | 93 ms | 37 ms |
+| 500 | 392 ms | 185 ms |
+| 2000 | 1445 ms | 693 ms |
+
+On 18 fictional labelled contacts, **rules alone** scored precision@8 1.00 and
+nDCG@8 0.947. The rules and fixtures were written together, so this is a
+regression check, not evidence of real-world accuracy. Hybrid quality and real
+model speed have not been measured yet; `rank:bench` reports both.
+
 ## Architecture
 
 Resume flow: PDF > isolated parser process > Ollama on this computer > validation > you review > PostgreSQL.
@@ -74,6 +141,9 @@ Inside the server, each feature has its own folder:
 | `ai/ollama.ts` | Talk to the local model: timeout, retry, errors |
 | `resume/extract.ts` | Prompt, validate and fact-check the reply |
 | `resume/routes.ts`, `resume/repository.ts` | API and storage |
+| `ranking/score.ts` | Pure scoring and explanations |
+| `ranking/service.ts`, `ai/embed.ts` | Embeddings, batching, cache, fallback |
+| `ranking/repository.ts`, `ranking/routes.ts` | Storage and API |
 | `csrf.ts` | Cross-site request protection |
 | `db/migrations/` | Versioned schema changes |
 
@@ -109,6 +179,9 @@ overwritten.
 
 ## Security
 
+- Ranking: contact text, resume and goal only reach an embedding model, which cannot follow instructions. A contact could still stuff keywords to raise its own score.
+- Embedding cache, goals and selections are reached only through the owning user. One ranking per user, three at once, 30 per 10 minutes, 150 s deadline.
+
 - Passwords: Argon2id (19 MiB, 2 passes), random salt, 15 to 128 characters.
 - Sessions: random token in an HttpOnly, SameSite=Strict cookie; only its SHA-256 is stored; 7-day expiry; logout revokes it.
 - Isolation: every contact query filters by the logged-in user.
@@ -129,4 +202,5 @@ already has an account.
 4. Under Import from CSV, choose `samples/contacts-with-errors.csv`: 1 row is ready and 5 are skipped, each with a reason. Cancel.
 5. Download the sample, choose it, and import 5 contacts.
 6. Open Resume, upload the fictional sample (needs Ollama), correct a field and save.
-7. Log out and create a second account: its contact list and resume are empty.
+7. Open Ranking, enter a goal, rank, expand "Why this score", select contacts and save.
+8. Log out and create a second account: its contacts, resume and selection are empty.

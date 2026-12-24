@@ -9,7 +9,8 @@
     "typecheck": "tsc --noEmit",
     "test": "node --env-file-if-exists=../.env ../node_modules/vitest/vitest.mjs run",
     "db:claim": "tsx --env-file=../.env src/db/claim.ts",
-    "ai:check": "tsx --env-file-if-exists=../.env scripts/check-ai.ts"
+    "ai:check": "tsx --env-file-if-exists=../.env scripts/check-ai.ts",
+    "rank:bench": "tsx --env-file-if-exists=../.env scripts/bench-ranking.ts"
   },
   "dependencies": {
     "cookie-parser": "^1.4.7",

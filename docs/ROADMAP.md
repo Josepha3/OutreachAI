@@ -7,8 +7,8 @@ Each phase ends with working, tested software and one commit or more.
 | 1 | Contacts (done) | Add, list, delete; duplicates blocked | REST, SQL constraints, validation |
 | 2 | Accounts and security (done) | Sign up, log in, see only your data | Password hashing, sessions, CSRF |
 | 3 | CSV import (done) | Import with preview and per-row errors | Parsing untrusted files, transactions |
-| 4 | Resume (built, verify locally) | Upload a PDF, review extracted skills | File uploads, LLM structured output |
-| 5 | Ranking | Describe a goal, get contacts ranked with reasons | Scoring, embeddings, evaluation |
+| 4 | Resume (done) | Upload a PDF, review extracted skills | File uploads, LLM structured output |
+| 5 | Ranking (built, verify locally) | Describe a goal, get contacts ranked with reasons | Scoring, embeddings, evaluation |
 | 6 | Drafts and demo mode | Generate, edit, approve; "send" to a fake mailbox | State machines, prompt injection |
 | 7 | Gmail | Send approved mail for real | OAuth, token encryption, idempotency, retries |
 | 8 | Replies and follow-ups | Detect replies, get reminders (n8n) | Scheduling, webhooks |
@@ -27,9 +27,9 @@ outreachai/
     pages/               login and contacts
     components/          (later)
   server/src/
-    auth/ contacts/ import/ resume/ ai/   one folder per feature
+    auth/ contacts/ import/ resume/ ranking/ ai/   one folder per feature
     db/                  migrations, pool, seed
-    ranking/ drafts/ mail/   (later)
+    drafts/ mail/   (later)
   server/test/
   n8n/                   exported workflows (later)
   samples/               test CSV with errors; fictional resume (later)
@@ -242,3 +242,51 @@ is setup, speed and lower accuracy than large hosted models.
 **What would you change for production?** A job queue instead of one request at
 a time, encryption at rest, a stronger sandbox for parsing, and an evaluation
 set of many resumes.
+
+## Phase 5 explained
+
+**What:** rank your contacts against a goal, with reasons.
+
+**Why:** it decides who is worth writing to before any email is drafted.
+
+**Follow one ranking:** login, CSRF and rate checks > goal saved > contacts and
+cached vectors loaded in one query > goal, then uncached texts, embedded in
+batches > `score.ts` combines similarity with rules > results returned, not stored.
+
+### Interview questions
+
+**What is an embedding?** A list of numbers representing text, placed so that
+related meanings are near each other.
+
+**Why cosine similarity?** It compares direction and ignores length:
+dot(a, b) / (|a| |b|). 1 is the same direction, 0 unrelated.
+
+**Why hybrid instead of embeddings only?** Similar text is not the same as a
+useful contact. Rules are predictable and explainable; embeddings handle titles
+the rules do not know, such as "Member of Technical Staff".
+
+**Why normalise, and what does it cost?** Raw cosines from one model sit close
+together. Min-max spreading separates them, with a minimum span so tiny gaps are
+not exaggerated. Scores then depend on the other contacts.
+
+**Why is missing data 0.5?** Zero would punish incomplete records; dropping the
+part and re-weighting would let a contact with one good field score 100.
+
+**Why not ask the LLM to rank?** Slow per contact, hard to repeat, open to
+prompt injection, and its reasons may be invented.
+
+**How is the cache invalidated?** By content: the key is a hash of model and
+text, so there is no update path to forget. Vector size is checked too.
+
+**Why `REAL[]` and not pgvector?** At most 2,000 vectors are compared in memory.
+A vector index would pay off when searching far more than that.
+
+**What if Ollama stops half way?** Finished batches stay cached and are used;
+the rest are ranked by rules, and the page says so.
+
+**How would you know the ranking is good?** precision@k and nDCG on labelled
+examples. Today's set is small and written by the author; next would be labels
+from real users and reply rates, on data held out from tuning.
+
+**What bugs did review find?** "Software Engineer, Recruiting Platform" was read
+as a recruiter. The fix reads the role before the separator, with tests.

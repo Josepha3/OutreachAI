@@ -10,9 +10,9 @@ const fields = [
   { key: "role", label: "Role", type: "text", required: false },
 ] as const;
 
-type Props = { user: User; onSignedOut: () => void };
+type Props = { user: User; onSignedOut: () => void; onChanged: () => void };
 
-export default function ContactsPage({ user, onSignedOut }: Props) {
+export default function ContactsPage({ user, onSignedOut, onChanged }: Props) {
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [form, setForm] = useState(empty);
   const [error, setError] = useState("");
@@ -36,6 +36,7 @@ export default function ContactsPage({ user, onSignedOut }: Props) {
       const created = await addContact(user.id, form);
       setContacts((current) => [created, ...current]);
       setForm(empty);
+      onChanged();
     } catch (err) {
       show(err);
     } finally {
@@ -49,6 +50,7 @@ export default function ContactsPage({ user, onSignedOut }: Props) {
     try {
       await removeContact(user.id, contact.id);
       setContacts((current) => current.filter((c) => c.id !== contact.id));
+      onChanged();
     } catch (err) {
       show(err);
     }
@@ -77,7 +79,10 @@ export default function ContactsPage({ user, onSignedOut }: Props) {
       <ImportContacts
         userId={user.id}
         onError={show}
-        onImported={async () => setContacts(await listContacts(user.id))}
+        onImported={async () => {
+          onChanged();
+          setContacts(await listContacts(user.id));
+        }}
       />
 
       <section className="card">

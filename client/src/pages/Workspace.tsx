@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { ApiError, logout, type User } from "../api";
-import { drafts } from "../drafts";
+import { drafts, unsavedPicks } from "../drafts";
 import ContactsPage from "./ContactsPage";
+import RankingPage from "./RankingPage";
 import ResumePage from "./ResumePage";
 
-const views = { contacts: "Contacts", resume: "Resume" } as const;
+const views = { contacts: "Contacts", resume: "Resume", ranking: "Ranking" } as const;
 type View = keyof typeof views;
 
 type Props = { user: User; onSignedOut: () => void };
@@ -12,12 +13,16 @@ type Props = { user: User; onSignedOut: () => void };
 export default function Workspace({ user, onSignedOut }: Props) {
   const [view, setView] = useState<View>("contacts");
   const [error, setError] = useState("");
+  // Bumped when contacts or the resume change, so ranking can say its results are out of date.
+  const [dataVersion, setDataVersion] = useState(0);
+  const dataChanged = () => setDataVersion((v) => v + 1);
 
   async function signOut() {
-    if (drafts.has(user.id) && !window.confirm("Log out and discard your unsaved resume changes?")) return;
+    if ((drafts.has(user.id) || unsavedPicks.has(user.id)) && !window.confirm("Log out and discard your unsaved changes?")) return;
     try {
       await logout();
       drafts.delete(user.id);
+      unsavedPicks.delete(user.id);
       onSignedOut();
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) return onSignedOut();
@@ -46,10 +51,13 @@ export default function Workspace({ user, onSignedOut }: Props) {
 
       {/* Both stay mounted, so switching tabs never loses an unsaved draft. */}
       <div className="stack" hidden={view !== "contacts"}>
-        <ContactsPage user={user} onSignedOut={onSignedOut} />
+        <ContactsPage user={user} onSignedOut={onSignedOut} onChanged={dataChanged} />
       </div>
       <div className="stack" hidden={view !== "resume"}>
-        <ResumePage user={user} onSignedOut={onSignedOut} />
+        <ResumePage user={user} onSignedOut={onSignedOut} onChanged={dataChanged} />
+      </div>
+      <div className="stack" hidden={view !== "ranking"}>
+        <RankingPage user={user} onSignedOut={onSignedOut} dataVersion={dataVersion} />
       </div>
     </main>
   );

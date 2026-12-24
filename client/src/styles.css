@@ -45,3 +45,12 @@ fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 12px 0; pa
 fieldset.plain { border: 0; margin: 0; padding: 0; }
 legend { font-size: 14px; color: var(--muted); }
 textarea { font: inherit; font-weight: 400; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: inherit; resize: vertical; width: 100%; }
+.goal { grid-template-columns: 1fr; }
+select { font: inherit; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; }
+li.ranked { justify-content: flex-start; align-items: flex-start; }
+.ranked > input { width: auto; margin-top: 4px; }
+.ranked > div { flex: 1; }
+.score { text-align: right; }
+details { font-size: 14px; }
+details span { display: block; }
+summary { cursor: pointer; color: var(--accent); }
