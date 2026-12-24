@@ -3,11 +3,13 @@ import express, { type ErrorRequestHandler } from "express";
 import { rateLimit } from "express-rate-limit";
 import helmet from "helmet";
 import type pg from "pg";
+import { createOllamaChat, ollamaConfig, type Chat } from "./ai/ollama.js";
 import { authRoutes } from "./auth/routes.js";
 import { requireAuth } from "./auth/session.js";
 import { contactRoutes } from "./contacts/routes.js";
 import { requireCsrfHeader } from "./csrf.js";
 import { importRoutes } from "./import/routes.js";
+import { resumeRoutes } from "./resume/routes.js";
 
 const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
   // Errors from the body parser carry a 4xx status; everything else is our fault.
@@ -18,7 +20,7 @@ const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
 };
 
 /** Builds the app without listening, so tests can drive it directly. */
-export function createApp(pool: pg.Pool) {
+export function createApp(pool: pg.Pool, chat: Chat = createOllamaChat(ollamaConfig())) {
   const app = express();
   app.use(helmet());
   app.use(rateLimit({ windowMs: 60_000, limit: 300, standardHeaders: "draft-8", legacyHeaders: false }));
@@ -27,7 +29,7 @@ export function createApp(pool: pg.Pool) {
     next();
   });
   app.use("/api", requireCsrfHeader);
-  app.use(express.json({ limit: "100kb" }));
+  app.use(express.json({ limit: "200kb" })); // a full resume profile is the largest body
   app.use(cookieParser());
 
   app.get("/api/health", async (_req, res) => {
@@ -37,6 +39,7 @@ export function createApp(pool: pg.Pool) {
   app.use("/api/auth", authRoutes(pool));
   app.use("/api/contacts/import", requireAuth(pool), importRoutes(pool));
   app.use("/api/contacts", requireAuth(pool), contactRoutes(pool));
+  app.use("/api/resume", requireAuth(pool), resumeRoutes(pool, chat));
   app.use((_req, res) => {
     res.status(404).json({ error: "Not found" });
   });

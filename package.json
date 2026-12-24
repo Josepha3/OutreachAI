@@ -15,7 +15,8 @@
     "typecheck": "npm run typecheck --workspaces",
     "test": "npm test -w server",
     "build": "npm run build -w client",
-    "db:claim": "npm run db:claim -w server --"
+    "db:claim": "npm run db:claim -w server --",
+    "ai:check": "npm run ai:check -w server"
   },
   "devDependencies": {
     "concurrently": "^10.1.0"

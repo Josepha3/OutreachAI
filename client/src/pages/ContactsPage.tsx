@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useState } from "react";
-import { addContact, ApiError, type Contact, listContacts, logout, type NewContact, removeContact, type User } from "../api";
+import { addContact, ApiError, type Contact, listContacts, type NewContact, removeContact, type User } from "../api";
 import ImportContacts from "../components/ImportContacts";
 
 const empty: NewContact = { name: "", email: "", company: "", role: "" };
@@ -54,25 +54,8 @@ export default function ContactsPage({ user, onSignedOut }: Props) {
     }
   }
 
-  async function signOut() {
-    try {
-      await logout();
-      onSignedOut();
-    } catch (err) {
-      show(err); // stay signed in if the server never ended the session
-    }
-  }
-
   return (
-    <main>
-      <header className="bar">
-        <div>
-          <h1>OutreachAI</h1>
-          <p>Signed in as {user.email}</p>
-        </div>
-        <button className="link" onClick={signOut}>Log out</button>
-      </header>
-
+    <>
       <form className="card" onSubmit={submit}>
         {fields.map((field) => (
           <label key={field.key}>
@@ -118,6 +101,6 @@ export default function ContactsPage({ user, onSignedOut }: Props) {
           </ul>
         )}
       </section>
-    </main>
+    </>
   );
 }

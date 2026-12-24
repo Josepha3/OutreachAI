@@ -1,8 +1,8 @@
 # OutreachAI
 
-A web app for managing professional outreach: accounts and private contacts now; AI-drafted, human-approved email later.
+A web app for managing professional outreach: private contacts and AI resume analysis now; AI-drafted, human-approved email later.
 
-**Status:** Phase 3 of 10 (CSV import). See [docs/ROADMAP.md](docs/ROADMAP.md).
+**Status:** Phase 4 of 10 (resume upload and AI skill extraction). See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 > Local use only. There is no HTTPS setup yet, so the API listens on 127.0.0.1.
 
@@ -25,7 +25,35 @@ Tests erase the database named in `TEST_DATABASE_URL`.
 Upgrading from Phase 1: run `npm run db:setup`, register, then
 `npm run db:claim -- you@example.com` to move your old contacts to that account.
 
+## Local AI (Ollama)
+
+Resume analysis needs [Ollama](https://ollama.com) and the `qwen2.5:7b` model
+(about 4.7 GB, Apache 2.0). Everything else works without it, and tests never
+call it.
+
+To use a supported GPU, install Ollama on Windows and let WSL reach it
+(Windows 11 22H2 or later):
+
+1. Install Ollama for Windows, then in PowerShell run `ollama pull qwen2.5:7b`.
+2. Add to `%UserProfile%\.wslconfig`:
+
+   ```ini
+   [wsl2]
+   networkingMode=mirrored
+   ```
+3. Run `wsl --shutdown`, restart Docker Desktop, and reopen Ubuntu.
+4. Check with `curl http://127.0.0.1:11434/api/version`.
+
+Then run `npm run ai:check`, which analyses the fictional sample resume.
+`ollama ps` (PowerShell) shows whether the model is on the GPU.
+
+Alternative: install Ollama inside Ubuntu with
+`curl -fsSL https://ollama.com/install.sh | sh`. It is simpler but will likely
+use only the CPU. Change the model with `OLLAMA_MODEL` in `.env`.
+
 ## Architecture
+
+Resume flow: PDF > isolated parser process > Ollama on this computer > validation > you review > PostgreSQL.
 
 ```
 Browser (React, Vite :5173) --/api--> Express (:4000) --SQL--> PostgreSQL (:5432, Docker)
@@ -42,8 +70,31 @@ Inside the server, each feature has its own folder:
 | `contacts/routes.ts` | HTTP for contacts |
 | `import/parse.ts` | Read and check a CSV (no database) |
 | `import/routes.ts`, `import/repository.ts` | Preview and import |
+| `resume/pdf.ts`, `pdf-process.mjs`, `pdf-worker.mjs` | Read an untrusted PDF within limits |
+| `ai/ollama.ts` | Talk to the local model: timeout, retry, errors |
+| `resume/extract.ts` | Prompt, validate and fact-check the reply |
+| `resume/routes.ts`, `resume/repository.ts` | API and storage |
 | `csrf.ts` | Cross-site request protection |
 | `db/migrations/` | Versioned schema changes |
+
+## Resume analysis
+
+Upload a text-based PDF (up to 2 MB, 5 pages, 20,000 characters). The model
+returns a draft. Nothing is saved until you press Save. You can correct, replace
+or delete it at any time. Scanned or password-protected PDFs are rejected.
+
+Only the reviewed profile is stored: not the PDF, and not its text. The profile
+is private to your account but is not encrypted at rest.
+
+Safeguards against bad or hostile input:
+
+- The parser runs in its own process with no secrets, a 15 s limit and a memory cap of about 512 MB.
+- The model has no tools, gets the resume as marked data, and must answer in a fixed shape that is validated again.
+- Skill, school, employer and project names not found in the resume are removed, as are highlights and descriptions quoting figures that are not there.
+- `OLLAMA_URL` must be this computer, and cloud model names are refused.
+
+These reduce prompt injection and invented content; they cannot eliminate it.
+Titles, degrees, dates and wording still need your review.
 
 ## CSV import
 
@@ -77,4 +128,5 @@ already has an account.
 3. Add `PRIYA.RAMAN@northwind.example` with any name: rejected as a duplicate.
 4. Under Import from CSV, choose `samples/contacts-with-errors.csv`: 1 row is ready and 5 are skipped, each with a reason. Cancel.
 5. Download the sample, choose it, and import 5 contacts.
-6. Log out and create a second account: its contact list is empty.
+6. Open Resume, upload the fictional sample (needs Ollama), correct a field and save.
+7. Log out and create a second account: its contact list and resume are empty.

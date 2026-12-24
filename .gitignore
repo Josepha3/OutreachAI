@@ -2,3 +2,7 @@ node_modules/
 dist/
 .env
 *.log
+# Never commit real resumes. Only the fictional sample and test fixture are allowed.
+*.pdf
+!client/public/sample-resume.pdf
+!server/test/fixtures/locked.pdf

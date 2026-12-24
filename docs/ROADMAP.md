@@ -6,8 +6,8 @@ Each phase ends with working, tested software and one commit or more.
 |---|---|---|---|
 | 1 | Contacts (done) | Add, list, delete; duplicates blocked | REST, SQL constraints, validation |
 | 2 | Accounts and security (done) | Sign up, log in, see only your data | Password hashing, sessions, CSRF |
-| 3 | CSV import (built, verify locally) | Import with preview and per-row errors | Parsing untrusted files, transactions |
-| 4 | Resume | Upload a PDF, review extracted skills | File uploads, LLM structured output |
+| 3 | CSV import (done) | Import with preview and per-row errors | Parsing untrusted files, transactions |
+| 4 | Resume (built, verify locally) | Upload a PDF, review extracted skills | File uploads, LLM structured output |
 | 5 | Ranking | Describe a goal, get contacts ranked with reasons | Scoring, embeddings, evaluation |
 | 6 | Drafts and demo mode | Generate, edit, approve; "send" to a fake mailbox | State machines, prompt injection |
 | 7 | Gmail | Send approved mail for real | OAuth, token encryption, idempotency, retries |
@@ -27,9 +27,9 @@ outreachai/
     pages/               login and contacts
     components/          (later)
   server/src/
-    auth/ contacts/ import/   one folder per feature
+    auth/ contacts/ import/ resume/ ai/   one folder per feature
     db/                  migrations, pool, seed
-    resume/ ranking/ drafts/ mail/   (later)
+    ranking/ drafts/ mail/   (later)
   server/test/
   n8n/                   exported workflows (later)
   samples/               test CSV with errors; fictional resume (later)
@@ -61,14 +61,14 @@ node -v && docker --version && git --version
 ```
 
 Keep the project inside Linux (`~/outreachai`), not under `/mnt/c`, where file
-watching and installs are slow and unreliable. Ollama is installed in Phase 4
+watching and installs are slow and unreliable. Ollama is installed in Phase 4 (see the README)
 and n8n in Phase 8.
 
 ## Limits and external requirements
 
-- **Memory (Phases 4-6).** A 3-4B model is the realistic choice on 8 GB of RAM.
-  16 GB is much more comfortable. A GPU is optional but CPU generation is slower.
-  WSL does not get all of your RAM by default.
+- **AI hardware (Phases 4-6).** Target laptop: 32 GB RAM, Intel Arc 140V. Model:
+  `qwen2.5:7b` (about 4.7 GB). GPU use needs Ollama on Windows; verify with
+  `ollama ps`. The NPU is not used. On 8 GB machines use a smaller model.
 - **Gmail (Phase 7).** Needs a Google Cloud project. Sending uses a "sensitive"
   scope; reading replies needs a "restricted" one. While the OAuth app is in
   "Testing", refresh tokens expire after 7 days. Demo mode needs none of this.
@@ -192,3 +192,53 @@ the limits also protect every other request.
 
 **What would you change for much larger files?** Stream the parse, run it as a
 background job and report progress.
+
+## Phase 4 explained
+
+**What:** upload a PDF resume, have a local model structure it, review, save.
+
+**Why:** ranking (Phase 5) and email drafting (Phase 6) need facts about you.
+
+**Follow one upload:** route checks login, CSRF, rate limit, type and size >
+a child process extracts text > the prompt and a JSON schema go to Ollama > the
+reply is validated, trimmed and fact-checked > you edit > `PUT` validates again
+> one JSONB row per user.
+
+### Interview questions
+
+**How is this more than an AI wrapper?** The model is one untrusted component.
+Around it are input limits, process isolation, schema validation, grounding,
+human review, failure handling and tests that run without it.
+
+**What is prompt injection, and can you prevent it?** Text in the data that the
+model treats as instructions. It cannot be fully prevented. Limit what a
+successful one can do: no tools, a fixed output shape, checks and human review.
+
+**What is grounding here, and its limit?** Names must appear in the resume and
+figures must too. It cannot judge wording, and cannot stop text that really is
+in the document.
+
+**Why validate if Ollama already takes a JSON schema?** The schema shapes the
+reply but does not guarantee limits or truth, and support varies by model.
+
+**Why a separate process for PDF parsing?** Review found a 1 MB file could use
+gigabytes. Worker heap limits do not cover buffers. A process can be measured
+and killed, and it holds no secrets. The cost is startup time per upload.
+
+**What do you retry, and why not everything?** A refused connection or 5xx once,
+and unusable JSON once. Not a timeout (it doubles the wait) or a missing model.
+
+**How do you test something non-deterministic?** Inject the model call and fake
+it in tests; test the HTTP client against a fake server. Measure real model
+quality separately with `npm run ai:check`.
+
+**Why JSONB, and why not store the PDF?** The profile is read and written as one
+document, so child tables add little yet. Not keeping the file means less
+personal data to protect. The cost is a new upload to re-analyse.
+
+**Why a local model?** Zero cost and the resume stays on your computer. The cost
+is setup, speed and lower accuracy than large hosted models.
+
+**What would you change for production?** A job queue instead of one request at
+a time, encryption at rest, a stronger sandbox for parsing, and an evaluation
+set of many resumes.

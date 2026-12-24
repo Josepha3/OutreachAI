@@ -12,10 +12,11 @@ export class ApiError extends Error {
 // The session cookie is sent automatically; scripts never see it.
 async function request<T>(path: string, method = "GET", body?: unknown, asUser?: number): Promise<T> {
   const isFile = body instanceof Blob;
+  const fileType = isFile && body.type ? body.type : "text/csv";
   const res = await fetch(path, {
     method,
     headers: {
-      "Content-Type": isFile ? "text/csv" : "application/json",
+      "Content-Type": isFile ? fileType : "application/json",
       "X-OutreachAI-CSRF": "1",
       ...(asUser === undefined ? {} : { "X-OutreachAI-User": String(asUser) }),
     },
@@ -53,3 +54,25 @@ export const previewImport = (userId: number, file: Blob) =>
   request<ImportPreview>("/api/contacts/import/preview", "POST", file, userId);
 export const importContacts = (userId: number, file: Blob) =>
   request<{ imported: number; skipped: number }>("/api/contacts/import", "POST", file, userId);
+
+export type Education = { school: string; degree: string; field: string; dates: string };
+export type Experience = { title: string; organization: string; dates: string; highlights: string[] };
+export type Project = { name: string; description: string; technologies: string[] };
+export type Profile = {
+  version: 1;
+  technicalSkills: string[];
+  programmingLanguages: string[];
+  frameworks: string[];
+  interests: string[];
+  education: Education[];
+  experience: Experience[];
+  projects: Project[];
+};
+export type Resume = { filename: string; profile: Profile };
+
+export const getResume = (userId: number) => request<{ resume: Resume | null }>("/api/resume", "GET", undefined, userId);
+export const analyzeResume = (userId: number, file: Blob) =>
+  request<{ profile: Profile; removed: string[] }>("/api/resume/analyze", "POST", file, userId);
+export const saveResume = (userId: number, resume: Resume) =>
+  request<{ resume: Resume }>("/api/resume", "PUT", resume, userId);
+export const deleteResume = (userId: number) => request<void>("/api/resume", "DELETE", undefined, userId);
