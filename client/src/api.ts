@@ -10,11 +10,12 @@ export class ApiError extends Error {
 }
 
 // The session cookie is sent automatically; scripts never see it.
-async function request<T>(path: string, method = "GET", body?: unknown, asUser?: number): Promise<T> {
+async function request<T>(path: string, method = "GET", body?: unknown, asUser?: number, signal?: AbortSignal): Promise<T> {
   const isFile = body instanceof Blob;
   const fileType = isFile && body.type ? body.type : "text/csv";
   const res = await fetch(path, {
     method,
+    signal,
     headers: {
       "Content-Type": isFile ? fileType : "application/json",
       "X-OutreachAI-CSRF": "1",
@@ -91,3 +92,39 @@ export const rankContacts = (userId: number, goal: string) =>
   request<Ranking>("/api/ranking", "POST", { goal }, userId);
 export const saveSelection = (userId: number, contactIds: number[]) =>
   request<{ selected: number[] }>("/api/ranking/selection", "PUT", { contactIds }, userId);
+
+export type Purpose = "internship" | "networking" | "referral";
+export type Draft = {
+  id: number;
+  contactId: number | null;
+  recipientName: string;
+  recipientEmail: string;
+  purpose: Purpose;
+  subject: string;
+  body: string;
+  status: "draft" | "approved" | "rejected" | "sent";
+  version: number;
+};
+export type SentMessage = { id: number; recipientName: string; recipientEmail: string; subject: string; body: string; sentAt: string };
+export type DraftState = {
+  drafts: Draft[];
+  sent: SentMessage[];
+  senderName: string;
+  selected: { id: number; name: string; role: string; company: string }[];
+  goal: string;
+  hasResume: boolean;
+};
+
+export const getDrafts = (userId: number) => request<DraftState>("/api/drafts", "GET", undefined, userId);
+export const saveSenderName = (userId: number, name: string) =>
+  request<{ senderName: string }>("/api/drafts/sender", "PUT", { name }, userId);
+export const generateDraft = (userId: number, contactId: number, purpose: Purpose, signal: AbortSignal) =>
+  request<{ draft: Draft; skipped?: boolean }>("/api/drafts/generate", "POST", { contactId, purpose }, userId, signal);
+export const regenerateDraft = (userId: number, draft: Draft, signal: AbortSignal) =>
+  request<{ draft: Draft }>(`/api/drafts/${draft.id}/regenerate`, "POST", { version: draft.version }, userId, signal);
+export const editDraft = (userId: number, id: number, edit: { version: number; subject: string; body: string }) =>
+  request<{ draft: Draft }>(`/api/drafts/${id}`, "PUT", edit, userId);
+export const draftAction = (userId: number, draft: Draft, action: "approve" | "reject" | "send") =>
+  request<{ draft: Draft }>(`/api/drafts/${draft.id}/${action}`, "POST", { version: draft.version }, userId);
+export const deleteDraft = (userId: number, draft: Draft) =>
+  request<unknown>(`/api/drafts/${draft.id}?version=${draft.version}`, "DELETE", undefined, userId);

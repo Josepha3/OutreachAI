@@ -8,8 +8,8 @@ Each phase ends with working, tested software and one commit or more.
 | 2 | Accounts and security (done) | Sign up, log in, see only your data | Password hashing, sessions, CSRF |
 | 3 | CSV import (done) | Import with preview and per-row errors | Parsing untrusted files, transactions |
 | 4 | Resume (done) | Upload a PDF, review extracted skills | File uploads, LLM structured output |
-| 5 | Ranking (built, verify locally) | Describe a goal, get contacts ranked with reasons | Scoring, embeddings, evaluation |
-| 6 | Drafts and demo mode | Generate, edit, approve; "send" to a fake mailbox | State machines, prompt injection |
+| 5 | Ranking (done) | Describe a goal, get contacts ranked with reasons | Scoring, embeddings, evaluation |
+| 6 | Drafts and demo mode (built, verify locally) | Generate, edit, approve; "send" to a fake mailbox | State machines, prompt injection |
 | 7 | Gmail | Send approved mail for real | OAuth, token encryption, idempotency, retries |
 | 8 | Replies and follow-ups | Detect replies, get reminders (n8n) | Scheduling, webhooks |
 | 9 | Dashboard | Charts of campaign results (Recharts) | SQL aggregation |
@@ -24,12 +24,12 @@ Items marked (later) do not exist yet.
 ```
 outreachai/
   client/src/            React app
-    pages/               login and contacts
+    pages/               login and one page per tab
     components/          (later)
   server/src/
-    auth/ contacts/ import/ resume/ ranking/ ai/   one folder per feature
+    auth/ contacts/ import/ resume/ ranking/ drafts/ ai/   one folder per feature
     db/                  migrations, pool, seed
-    drafts/ mail/   (later)
+    mail/           (later)
   server/test/
   n8n/                   exported workflows (later)
   samples/               test CSV with errors; fictional resume (later)
@@ -290,3 +290,65 @@ from real users and reply rates, on data held out from tuning.
 
 **What bugs did review find?** "Software Engineer, Recruiting Platform" was read
 as a recruiter. The fix reads the role before the separator, with tests.
+
+## Phase 6 explained
+
+**What:** a local model drafts emails; you edit and approve; "send" files them in a fake mailbox.
+
+**Why before Gmail:** approval and no-duplicate rules are proven while a mistake costs nothing.
+
+**Follow one email:** login, CSRF and rate checks > your contact, resume, goal
+and name are loaded > prompt > Ollama > checks > greeting and sign-off > insert
+as `draft` > you approve version n > send moves it to `sent` and writes the
+mailbox row in one transaction.
+
+### Engineering trade-offs
+
+| Choice | Benefit | Cost |
+|---|---|---|
+| Browser drives the batch | No job queue; progress, cancel and resume are simple | Stops if the tab closes |
+| One generation at a time | Predictable on a laptop GPU | Other users wait |
+| Code writes greeting and sign-off | Names cannot be garbled or sent to the model | Less varied openings |
+| Pattern checks, not a second model | Fast, testable | Misses paraphrased claims; some false refusals |
+| Version numbers, not locks | No lock held while a model runs | The loser must refresh |
+| Recipient copied into the draft | History survives contact deletion | Old details are kept |
+
+### Interview questions
+
+**How do you guarantee nothing is sent without approval?** The send statement
+only matches `status = 'approved'` and the version the user saw. Any text change
+returns the draft to `draft`. Tests try every other route.
+
+**Two send clicks arrive together. What happens?** The first UPDATE locks the
+row; the second waits, then matches nothing and gets 409. `UNIQUE (draft_id)` is
+a backstop.
+
+**The user edits while the model regenerates?** Regeneration saves only if the
+version is unchanged, so the edit wins.
+
+**Why is this not yet true idempotency for real email?** A database transaction
+cannot include Gmail. Phase 7 needs a "sending" state and a way to reconcile an
+unknown result.
+
+**How do you handle prompt injection from a contact's job title?** It is data
+inside a random fence, the model has no tools, output is checked and a person
+approves it. None of that makes injection impossible.
+
+**How do you stop hallucinations?** You cannot fully. Give few facts, forbid
+claims, check names and figures, and require review.
+
+**What did code review find?** Words such as "express" and "spring" were treated
+as invented skills, some false claims passed, and regenerating a rejected draft
+could return a 500. Each fix has a test.
+
+### Resume bullets (after you verify locally)
+
+- Built a full-stack outreach app (React, TypeScript, Express, PostgreSQL) with
+  local LLM drafting, human approval and simulated sending, at no API cost.
+- Designed a versioned draft state machine that blocks unapproved and duplicate
+  sends, including under concurrent requests.
+- Wrote 194 automated tests covering account isolation, failure recovery and
+  model output validation.
+
+Say "simulated sending", not "sends emails". Quote drafting speed only from your
+own `draft:bench` run, and do not claim the checks prevent hallucinations.

@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { ApiError, logout, type User } from "../api";
-import { drafts, unsavedPicks } from "../drafts";
+import { drafts, unsavedEmails, unsavedPicks } from "../drafts";
 import ContactsPage from "./ContactsPage";
+import DraftsPage from "./DraftsPage";
 import RankingPage from "./RankingPage";
 import ResumePage from "./ResumePage";
 
-const views = { contacts: "Contacts", resume: "Resume", ranking: "Ranking" } as const;
+const views = { contacts: "Contacts", resume: "Resume", ranking: "Ranking", drafts: "Drafts" } as const;
 type View = keyof typeof views;
 
 type Props = { user: User; onSignedOut: () => void };
@@ -18,11 +19,12 @@ export default function Workspace({ user, onSignedOut }: Props) {
   const dataChanged = () => setDataVersion((v) => v + 1);
 
   async function signOut() {
-    if ((drafts.has(user.id) || unsavedPicks.has(user.id)) && !window.confirm("Log out and discard your unsaved changes?")) return;
+    if ((drafts.has(user.id) || unsavedPicks.has(user.id) || unsavedEmails.has(user.id)) && !window.confirm("Log out and discard your unsaved changes?")) return;
     try {
       await logout();
       drafts.delete(user.id);
       unsavedPicks.delete(user.id);
+      unsavedEmails.delete(user.id);
       onSignedOut();
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) return onSignedOut();
@@ -49,7 +51,7 @@ export default function Workspace({ user, onSignedOut }: Props) {
         ))}
       </nav>
 
-      {/* Both stay mounted, so switching tabs never loses an unsaved draft. */}
+      {/* All stay mounted, so switching tabs never loses an unsaved draft. */}
       <div className="stack" hidden={view !== "contacts"}>
         <ContactsPage user={user} onSignedOut={onSignedOut} onChanged={dataChanged} />
       </div>
@@ -58,6 +60,9 @@ export default function Workspace({ user, onSignedOut }: Props) {
       </div>
       <div className="stack" hidden={view !== "ranking"}>
         <RankingPage user={user} onSignedOut={onSignedOut} dataVersion={dataVersion} />
+      </div>
+      <div className="stack" hidden={view !== "drafts"}>
+        <DraftsPage user={user} onSignedOut={onSignedOut} active={view === "drafts"} />
       </div>
     </main>
   );

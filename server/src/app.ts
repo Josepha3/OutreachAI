@@ -9,6 +9,7 @@ import { authRoutes } from "./auth/routes.js";
 import { requireAuth } from "./auth/session.js";
 import { contactRoutes } from "./contacts/routes.js";
 import { requireCsrfHeader } from "./csrf.js";
+import { draftRoutes } from "./drafts/routes.js";
 import { importRoutes } from "./import/routes.js";
 import { rankingRoutes } from "./ranking/routes.js";
 import { resumeRoutes } from "./resume/routes.js";
@@ -47,6 +48,7 @@ export function createApp(
   app.use("/api/contacts", requireAuth(pool), contactRoutes(pool));
   app.use("/api/resume", requireAuth(pool), resumeRoutes(pool, chat));
   app.use("/api/ranking", requireAuth(pool), rankingRoutes(pool, embedder));
+  app.use("/api/drafts", requireAuth(pool), draftRoutes(pool, chat));
   app.use((_req, res) => {
     res.status(404).json({ error: "Not found" });
   });

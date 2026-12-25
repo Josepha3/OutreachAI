@@ -1,4 +1,10 @@
-export type ChatRequest = { system: string; user: string; format: object; signal?: AbortSignal };
+export type ChatRequest = {
+  system: string;
+  user: string;
+  format: object;
+  signal?: AbortSignal;
+  options?: { temperature?: number; maxTokens?: number };
+};
 /** Sends one prompt and returns the model's reply text. Tests supply a fake. */
 export type Chat = (request: ChatRequest) => Promise<string>;
 
@@ -44,8 +50,13 @@ export function createOllamaChat(options: Options = {}): Chat {
         model,
         stream: false,
         format: request.format,
-        // The default context window can be too small for a whole resume.
-        options: { temperature: 0, num_ctx: 12_288, num_predict: 4000 },
+        keep_alive: "10m", // stays loaded between the emails of a batch
+        // One context size for every task: changing it makes Ollama reload the model.
+        options: {
+          temperature: request.options?.temperature ?? 0,
+          num_ctx: 12_288,
+          num_predict: request.options?.maxTokens ?? 4000,
+        },
         messages: [
           { role: "system", content: request.system },
           { role: "user", content: request.user },
@@ -73,7 +84,7 @@ export function createOllamaChat(options: Options = {}): Chat {
       if (!response.ok) throw new AiError("The AI model reported an error. Check Ollama and try again.", 502);
 
       const body = (await response.json()) as { message?: { content?: unknown }; done_reason?: string };
-      if (body.done_reason === "length") throw new AiError("The AI response was cut off. Try a shorter resume.", 502);
+      if (body.done_reason === "length") throw new AiError("The AI response was cut off. Try again.", 502);
       if (typeof body.message?.content !== "string") throw new AiError("The AI model sent an unexpected reply.", 502);
       return body.message.content;
     } catch (error) {

@@ -1,8 +1,8 @@
 # OutreachAI
 
-A web app for managing professional outreach: private contacts and AI resume analysis now; AI-drafted, human-approved email later.
+A web app for managing professional outreach: private contacts, AI resume analysis, contact ranking and AI-drafted email that you approve. Sending is simulated.
 
-**Status:** Phase 5 of 10 (contact ranking). See [docs/ROADMAP.md](docs/ROADMAP.md).
+**Status:** Phase 6 of 10 (drafts and simulated sending). See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 > Local use only. There is no HTTPS setup yet, so the API listens on 127.0.0.1.
 
@@ -118,6 +118,81 @@ nDCG@8 0.947. The rules and fixtures were written together, so this is a
 regression check, not evidence of real-world accuracy. Hybrid quality and real
 model speed have not been measured yet; `rank:bench` reports both.
 
+## Email drafting and simulated sending
+
+Save a resume, a ranking goal and selected contacts, then open **Drafts**. Enter
+the name that signs your emails, pick a purpose (internship inquiry, networking
+or referral request) and generate one email or all the missing ones.
+
+**No email is ever sent.** "Simulated send" records the approved text in a
+mailbox inside the app. There is no mail library or mail server in the project.
+
+### Lifecycle
+
+```
+generate > draft --approve--> approved --simulated send--> sent (permanent)
+             ^  \               |
+             |   +--reject------+--> rejected
+             +---- edit or regenerate (from draft, approved or rejected)
+```
+
+| Rule | Enforced by |
+|---|---|
+| Only an approved draft can be sent | `UPDATE ... WHERE status = 'approved'` |
+| You approve the exact text you saw | every change carries a `version`; a stale one gets 409 |
+| Changing text withdraws approval | edit and regenerate set `status = 'draft'` |
+| One send per draft | status update and mailbox insert in one transaction; `UNIQUE (draft_id)` |
+| One open draft per contact | partial unique index |
+| A draft's contact is yours | foreign key on `(user_id, contact_id)` |
+| Deleted contact | draft stays readable but cannot be approved or sent |
+
+A contact who already has a sent email can get a new draft only with its own
+"Write another" button, never from a batch.
+
+### Schema (migration 005)
+
+| Table | Columns that matter |
+|---|---|
+| `email_drafts` | user, contact, recipient snapshot, purpose, subject, body, status, version |
+| `sent_messages` | user, `draft_id` (unique), snapshot of recipient and text, `mode = 'simulated'`, time |
+| `sender_settings` | one signing name per user |
+
+### Generation and safety
+
+```
+resume subset + goal + recipient title and company > Qwen2.5:7b (JSON)
+  > shape and accuracy checks (one retry) > code adds greeting and sign-off > draft
+```
+
+- The model never receives recipient names, email addresses or your name.
+- Data is fenced with a random marker and labelled untrusted. The model has no tools.
+- A reply is refused for placeholders, links, numbers or listed technologies that
+  are not in your resume, claims of having met, some invented employers and
+  leadership claims, and some flattery.
+
+**These checks are word patterns. They cannot catch every false statement and
+may sometimes refuse a good one.** Reading each email before approval is the
+real safeguard. Your own edits are not fact-checked.
+
+### Batches and failures
+
+The browser asks for one email at a time, and each is saved as it finishes.
+Cancel stops the current model request. A timeout or rejected reply moves on to
+the next contact and can be retried; a missing model stops the batch. Running it
+again fills only contacts with no draft. Closing or reloading the tab stops a
+batch. The server writes one email at a time, 120 requests per 10 minutes per account.
+
+Drafting uses the same context size as resume analysis and asks Ollama to keep
+the model loaded for 10 minutes. It does not use the embedding model. Ranking
+again may still make Ollama swap models if memory is short.
+
+```bash
+npm run draft:bench                 # 6 fictional emails, your real model
+npm run draft:bench -- --count 12
+```
+
+**Real model speed and writing quality for drafting are not yet measured.**
+
 ## Architecture
 
 Resume flow: PDF > isolated parser process > Ollama on this computer > validation > you review > PostgreSQL.
@@ -144,6 +219,9 @@ Inside the server, each feature has its own folder:
 | `ranking/score.ts` | Pure scoring and explanations |
 | `ranking/service.ts`, `ai/embed.ts` | Embeddings, batching, cache, fallback |
 | `ranking/repository.ts`, `ranking/routes.ts` | Storage and API |
+| `drafts/generate.ts` | Prompt, validation, greeting and sign-off |
+| `drafts/repository.ts` | State changes and mailbox |
+| `drafts/routes.ts` | API, limits, cancellation |
 | `csrf.ts` | Cross-site request protection |
 | `db/migrations/` | Versioned schema changes |
 
@@ -179,6 +257,7 @@ overwritten.
 
 ## Security
 
+- Drafts: every query filters by user; another user's draft returns 404.
 - Ranking: contact text, resume and goal only reach an embedding model, which cannot follow instructions. A contact could still stuff keywords to raise its own score.
 - Embedding cache, goals and selections are reached only through the owning user. One ranking per user, three at once, 30 per 10 minutes, 150 s deadline.
 
@@ -203,4 +282,5 @@ already has an account.
 5. Download the sample, choose it, and import 5 contacts.
 6. Open Resume, upload the fictional sample (needs Ollama), correct a field and save.
 7. Open Ranking, enter a goal, rank, expand "Why this score", select contacts and save.
-8. Log out and create a second account: its contacts, resume and selection are empty.
+8. Open Drafts, save your name, generate (needs Ollama), edit, approve and simulate sending.
+9. Log out and create a second account: its contacts, resume, selection, drafts and mailbox are empty.

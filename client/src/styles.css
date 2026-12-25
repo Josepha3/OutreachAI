@@ -36,7 +36,7 @@ td small { display: block; min-width: 150px; }
 main > * { min-width: 0; }
 .stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
 .stack[hidden] { display: none; }
-.tabs { display: flex; gap: 8px; }
+.tabs { display: flex; gap: 8px; flex-wrap: wrap; }
 .tabs button { background: transparent; color: var(--muted); border-color: var(--line); }
 .tabs button[aria-current] { background: var(--accent); border-color: var(--accent); color: #fff; }
 .grid, fieldset:not(.plain) { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
@@ -54,3 +54,7 @@ li.ranked { justify-content: flex-start; align-items: flex-start; }
 details { font-size: 14px; }
 details span { display: block; }
 summary { cursor: pointer; color: var(--accent); }
+.draft { border-top: 1px solid var(--line); padding-top: 16px; display: grid; gap: 8px; }
+.badge { font-size: 12px; font-weight: 700; border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; margin-left: 8px; }
+.email { white-space: pre-wrap; overflow-wrap: anywhere; }
+progress { width: 100%; accent-color: var(--accent); }
