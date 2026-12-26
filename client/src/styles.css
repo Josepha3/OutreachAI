@@ -58,3 +58,8 @@ summary { cursor: pointer; color: var(--accent); }
 .badge { font-size: 12px; font-weight: 700; border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; margin-left: 8px; }
 .email { white-space: pre-wrap; overflow-wrap: anywhere; }
 progress { width: 100%; accent-color: var(--accent); }
+.confirm { border: 2px solid var(--accent); border-radius: 8px; padding: 12px; display: grid; gap: 8px; }
+.confirm dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; margin: 0; }
+.confirm dt { font-weight: 600; }
+.confirm dd { margin: 0; overflow-wrap: anywhere; }
+code { overflow-wrap: anywhere; }

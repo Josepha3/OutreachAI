@@ -9,8 +9,8 @@ Each phase ends with working, tested software and one commit or more.
 | 3 | CSV import (done) | Import with preview and per-row errors | Parsing untrusted files, transactions |
 | 4 | Resume (done) | Upload a PDF, review extracted skills | File uploads, LLM structured output |
 | 5 | Ranking (done) | Describe a goal, get contacts ranked with reasons | Scoring, embeddings, evaluation |
-| 6 | Drafts and demo mode (built, verify locally) | Generate, edit, approve; "send" to a fake mailbox | State machines, prompt injection |
-| 7 | Gmail | Send approved mail for real | OAuth, token encryption, idempotency, retries |
+| 6 | Drafts and demo mode (done) | Generate, edit, approve; "send" to a fake mailbox | State machines, prompt injection |
+| 7 | Gmail (built, verify locally) | Send approved mail for real | OAuth, token encryption, idempotency, retries |
 | 8 | Replies and follow-ups | Detect replies, get reminders (n8n) | Scheduling, webhooks |
 | 9 | Dashboard | Charts of campaign results (Recharts) | SQL aggregation |
 | 10 | Release | One-command Docker start, browser tests, demo script | Containers, CI/CD |
@@ -27,9 +27,8 @@ outreachai/
     pages/               login and one page per tab
     components/          (later)
   server/src/
-    auth/ contacts/ import/ resume/ ranking/ drafts/ ai/   one folder per feature
+    auth/ contacts/ import/ resume/ ranking/ drafts/ gmail/ ai/   one folder per feature
     db/                  migrations, pool, seed
-    mail/           (later)
   server/test/
   n8n/                   exported workflows (later)
   samples/               test CSV with errors; fictional resume (later)
@@ -69,11 +68,10 @@ and n8n in Phase 8.
 - **AI hardware (Phases 4-6).** Target laptop: 32 GB RAM, Intel Arc 140V. Model:
   `qwen2.5:7b` (about 4.7 GB). GPU use needs Ollama on Windows; verify with
   `ollama ps`. The NPU is not used. On 8 GB machines use a smaller model.
-- **Gmail (Phase 7).** Needs a Google Cloud project. Sending uses a "sensitive"
-  scope; reading replies needs a "restricted" one. While the OAuth app is in
-  "Testing", refresh tokens expire after 7 days. Demo mode needs none of this.
-- **Gmail cost.** The default Standard tier has no charges. Stay on it, and do
-  not link billing for the Scaled tier.
+- **Gmail (Phase 7).** Needs a Google Cloud project; see `GMAIL_SETUP.md`.
+  Only the sensitive `gmail.send` scope is used. While the OAuth app is in
+  "Testing", refresh tokens expire after 7 days. Reading replies (Phase 8) needs
+  a restricted scope. Do not add a billing account. Demo mode needs none of this.
 - **n8n.** The self-hosted Community edition is free for personal use. It is
   source-available, not open source. It will never be able to send email on its own.
 - **GitHub Actions.** A private repository on GitHub Free has a monthly included
@@ -352,3 +350,57 @@ could return a 500. Each fix has a test.
 
 Say "simulated sending", not "sends emails". Quote drafting speed only from your
 own `draft:bench` run, and do not claim the checks prevent hallucinations.
+
+## Phase 7 explained
+
+**What:** connect your Gmail account and send an approved draft for real.
+
+**Why after drafting:** approval and locking rules were already tested when mistakes were free.
+
+**Follow one send:** confirm > login, CSRF, rate checks > one transaction locks
+your connection and draft, checks everything, records `pending` > access token
+(refreshed if needed) > `sending` > one call to Gmail > result and draft saved together.
+
+### Engineering trade-offs
+
+| Choice | Benefit | Cost |
+|---|---|---|
+| No automatic retries | Never knowingly sends twice | You click again, or settle by hand |
+| Send-only scope | Least access; no security assessment | Cannot check delivery |
+| Send inside the request, no queue | Simple, visible | Assumes one server process |
+| State table for the OAuth callback | Works with a Strict session cookie | One more table |
+| Lock plus unique index | Holds under concurrency | Sends per user are claimed one at a time |
+| Hand-built message and `fetch` | No Google or mail libraries | We own the format and error handling |
+
+### Interview questions
+
+**Can you guarantee exactly-once delivery?** No. Two systems cannot commit
+together and the send call has no idempotency key. You choose between possibly
+losing and possibly duplicating; here an unknown result stops and asks a person.
+
+**Why separate `pending` from `sending`?** After a crash, `pending` proves Gmail
+was not called, so it is safe to fail it; `sending` does not.
+
+**Which errors are safe to call "failed"?** Only those proving nothing was
+accepted: no connection, or a client-error rejection. A 500 or timeout does not.
+
+**Why does the callback not use the session cookie?** It is SameSite=Strict, so a
+redirect from Google does not carry it. A single-use state plus a Lax cookie
+identifies the browser that started, which also stops someone attaching their
+Gmail to your account or yours to theirs.
+
+**What does token encryption protect against?** A stolen database or backup, not
+an attacker who can read the server's environment.
+
+**What did review find?** A laptop sleeping mid-send could let a live attempt be
+marked abandoned, and a disconnect could be undone by a sign-in still in
+progress. Both are fixed with tests.
+
+**What would production need?** A job queue with leases, a key service with
+rotation, HTTPS, Google verification, and shared rate limits.
+
+### Resume bullets (the first only after your manual test passes)
+
+- Integrated Gmail with OAuth 2.0 (state, PKCE, send-only scope) and AES-256-GCM token storage.
+- Designed a send lifecycle that separates failed from unknown delivery and blocks concurrent duplicates.
+- Wrote 266 automated tests, including OAuth attacks, API failures and account isolation, with no real network calls.

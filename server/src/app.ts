@@ -10,6 +10,8 @@ import { requireAuth } from "./auth/session.js";
 import { contactRoutes } from "./contacts/routes.js";
 import { requireCsrfHeader } from "./csrf.js";
 import { draftRoutes } from "./drafts/routes.js";
+import { CALLBACK_PATH, gmailConfig } from "./gmail/config.js";
+import { type Gmail, gmailCallback, gmailRoutes } from "./gmail/routes.js";
 import { importRoutes } from "./import/routes.js";
 import { rankingRoutes } from "./ranking/routes.js";
 import { resumeRoutes } from "./resume/routes.js";
@@ -27,6 +29,7 @@ export function createApp(
   pool: pg.Pool,
   chat: Chat = createOllamaChat(ollamaConfig()),
   embedder: Embedder = createOllamaEmbedder(),
+  gmail: Gmail = { config: gmailConfig(), fetch },
 ) {
   const app = express();
   app.use(helmet());
@@ -44,6 +47,8 @@ export function createApp(
     res.json({ status: "ok" });
   });
   app.use("/api/auth", authRoutes(pool));
+  app.get(CALLBACK_PATH, gmailCallback(pool, gmail)); // no session cookie on Google's redirect
+  app.use("/api/gmail", requireAuth(pool), gmailRoutes(pool, gmail));
   app.use("/api/contacts/import", requireAuth(pool), importRoutes(pool));
   app.use("/api/contacts", requireAuth(pool), contactRoutes(pool));
   app.use("/api/resume", requireAuth(pool), resumeRoutes(pool, chat));

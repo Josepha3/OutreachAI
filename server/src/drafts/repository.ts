@@ -2,7 +2,7 @@ import type pg from "pg";
 import { transaction } from "../db/transaction.js";
 import type { Purpose } from "./generate.js";
 
-export type Status = "draft" | "approved" | "rejected" | "sent";
+export type Status = "draft" | "approved" | "rejected" | "sending" | "sent";
 export type Draft = {
   id: number;
   contactId: number | null;
@@ -31,7 +31,7 @@ export async function findDraft(pool: pg.Pool, userId: number, id: number): Prom
 
 export async function findOpenDraft(pool: pg.Pool, userId: number, contactId: number): Promise<Draft | null> {
   const sql = `SELECT ${columns} FROM email_drafts
-    WHERE user_id = $1 AND contact_id = $2 AND status IN ('draft', 'approved')`;
+    WHERE user_id = $1 AND contact_id = $2 AND status IN ('draft', 'approved', 'sending')`;
   return (await pool.query<Draft>(sql, [userId, contactId])).rows[0] ?? null;
 }
 
@@ -53,7 +53,7 @@ export async function insertDraft(
   const result = await pool.query<Draft>(
     `INSERT INTO email_drafts (user_id, contact_id, recipient_name, recipient_email, purpose, subject, body)
      SELECT user_id, id, name, email, $3, $4, $5 FROM contacts WHERE id = $2 AND user_id = $1
-     ON CONFLICT (user_id, contact_id) WHERE status IN ('draft', 'approved') DO NOTHING
+     ON CONFLICT (user_id, contact_id) WHERE status IN ('draft', 'approved', 'sending') DO NOTHING
      RETURNING ${columns}`,
     [userId, contactId, purpose, subject, body],
   );
@@ -116,7 +116,7 @@ export function simulateSend(pool: pg.Pool, userId: number, id: number, version:
 /** Sent drafts are history and stay. */
 export async function removeDraft(pool: pg.Pool, userId: number, id: number, version: number): Promise<boolean> {
   const result = await pool.query(
-    "DELETE FROM email_drafts WHERE id = $1 AND user_id = $2 AND version = $3 AND status <> 'sent'",
+    "DELETE FROM email_drafts WHERE id = $1 AND user_id = $2 AND version = $3 AND status NOT IN ('sending', 'sent')",
     [id, userId, version],
   );
   return result.rowCount === 1;

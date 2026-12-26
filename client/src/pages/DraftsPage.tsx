@@ -1,6 +1,12 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import {
   ApiError,
+  connectGmail,
+  disconnectGmail,
+  getGmail,
+  type GmailState,
+  resolveSend,
+  sendWithGmail,
   deleteDraft,
   type Draft,
   draftAction,
@@ -13,9 +19,11 @@ import {
   saveSenderName,
   type User,
 } from "../api";
+import GmailPanel from "../components/GmailPanel";
+import { ConfirmSend, RealHistory, Unsettled } from "../components/RealSend";
 import { type EmailEdit, unsavedEmails } from "../drafts";
 
-const statusLabels = { draft: "Draft", approved: "Approved", rejected: "Rejected", sent: "Simulated sent" };
+const statusLabels = { draft: "Draft", approved: "Approved", rejected: "Rejected", sending: "Sending / unconfirmed", sent: "Sent" };
 const purposeLabels: Record<Purpose, string> = {
   internship: "Internship inquiry",
   networking: "Networking",
@@ -25,9 +33,9 @@ const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 type Target = { name: string; run: (signal: AbortSignal) => Promise<unknown> };
 type Progress = { done: number; total: number; name: string; seconds: number };
-type Props = { user: User; onSignedOut: () => void; active: boolean };
+type Props = { user: User; onSignedOut: () => void; active: boolean; gmailNotice: string };
 
-export default function DraftsPage({ user, onSignedOut, active }: Props) {
+export default function DraftsPage({ user, onSignedOut, active, gmailNotice }: Props) {
   const [state, setState] = useState<DraftState | null>(null);
   const [name, setName] = useState("");
   const [purpose, setPurpose] = useState<Purpose>("internship");
@@ -38,6 +46,10 @@ export default function DraftsPage({ user, onSignedOut, active }: Props) {
   const [rewriting, setRewriting] = useState<number | null>(null); // its fields are locked meanwhile
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [gmail, setGmail] = useState<GmailState | null>(null);
+  const [connectNotice, setConnectNotice] = useState(gmailNotice);
+  // The draft version open in the confirmation box.
+  const [confirming, setConfirming] = useState<{ id: number; version: number; repeat: boolean } | null>(null);
   const cancel = useRef<AbortController | null>(null);
 
   const show = (err: unknown) => {
@@ -45,8 +57,9 @@ export default function DraftsPage({ user, onSignedOut, active }: Props) {
     setError(err instanceof Error ? err.message : "Unexpected error");
   };
   const load = () =>
-    getDrafts(user.id)
-      .then((next) => {
+    Promise.all([getDrafts(user.id), getGmail(user.id)])
+      .then(([next, mail]) => {
+        setGmail(mail);
         setState(next);
         setName((current) => current || next.senderName);
       })
@@ -151,7 +164,45 @@ export default function DraftsPage({ user, onSignedOut, active }: Props) {
     await act(() => saveSenderName(user.id, name));
   }
 
-  if (!state) return error ? <p className="error" role="alert">{error}</p> : <p>Loading drafts…</p>;
+  async function connect() {
+    if (edits.size > 0 && !window.confirm("Connecting leaves this page and discards unsaved email edits. Continue?")) return;
+    await act(async () => window.location.assign((await connectGmail(user.id)).url));
+  }
+
+  function disconnect() {
+    if (!window.confirm("Disconnect Gmail? Your history stays.")) return;
+    void act(async () => {
+      const { revoked } = await disconnectGmail(user.id);
+      setConnectNotice("");
+      if (!revoked) setNotice("Disconnected here. To remove access at Google too, visit myaccount.google.com/connections.");
+    });
+  }
+
+  async function sendReal(draft: Draft, repeat: boolean) {
+    const sender = gmail?.account?.email;
+    if (!sender) return;
+    await act(async () => {
+      try {
+        const { send } = await sendWithGmail(user.id, draft, sender, repeat);
+        setConfirming(null);
+        if (send.status === "sent") setNotice(`Real email sent to ${send.recipientEmail}.`);
+        else if (send.status === "failed") throw new Error(send.error ?? "Not sent");
+      } catch (err) {
+        if (err instanceof ApiError && err.repeat) return setConfirming({ id: draft.id, version: draft.version, repeat: true });
+        setConfirming(null);
+        throw err;
+      }
+    });
+  }
+
+  function resolve(sendId: number, wasSent: boolean) {
+    const question = wasSent
+      ? "Mark as sent? Do this only if you saw it in your Sent folder."
+      : "Mark as not sent? If it did go out and you send again, they get it twice.";
+    if (window.confirm(question)) void act(() => resolveSend(user.id, sendId, wasSent));
+  }
+
+  if (!state || !gmail) return error ? <p className="error" role="alert">{error}</p> : <p>Loading drafts…</p>;
 
   const missingSetup = [
     !state.senderName && "save your name below",
@@ -189,6 +240,8 @@ export default function DraftsPage({ user, onSignedOut, active }: Props) {
 
   return (
     <>
+      <GmailPanel gmail={gmail} notice={connectNotice} busy={working} onConnect={connect} onDisconnect={disconnect} />
+
       <section className="card stack">
         <h2>Write emails</h2>
         {missingSetup.length > 0 && <p>Before generating: {missingSetup.join(", ")}.</p>}
@@ -220,7 +273,7 @@ export default function DraftsPage({ user, onSignedOut, active }: Props) {
             <ul>
               {state.selected.map((c) => {
                 const existing = draftsFor(c.id);
-                const open = existing.some((d) => d.status === "draft" || d.status === "approved");
+                const open = existing.some((d) => d.status === "draft" || d.status === "approved" || d.status === "sending");
                 return (
                   <li key={c.id}>
                     <div>
@@ -274,6 +327,8 @@ export default function DraftsPage({ user, onSignedOut, active }: Props) {
             const same = next.subject === d.subject && next.body === d.body;
             setEdit(d.id, same ? null : next);
           };
+          const locked = d.status === "sending";
+          const canSendReal = gmail.account !== null && !gmail.account.needsReconnect;
           return (
             <article key={d.id} className="draft">
               <p>
@@ -281,11 +336,41 @@ export default function DraftsPage({ user, onSignedOut, active }: Props) {
                 <span className="badge">{statusLabels[d.status]}</span>
               </p>
               {d.contactId === null && <p className="error">This contact was deleted, so the email cannot be sent.</p>}
-              <label>Subject<input maxLength={150} value={text.subject} disabled={working || rewriting === d.id} onChange={(e) => change("subject", e.target.value)} /></label>
-              <label>Message<textarea rows={10} maxLength={3000} value={text.body} disabled={working || rewriting === d.id} onChange={(e) => change("body", e.target.value)} /></label>
+              <label>Subject<input maxLength={150} value={text.subject} disabled={working || locked || rewriting === d.id} onChange={(e) => change("subject", e.target.value)} /></label>
+              <label>Message<textarea rows={10} maxLength={3000} value={text.body} disabled={working || locked || rewriting === d.id} onChange={(e) => change("body", e.target.value)} /></label>
               {outdated && <p className="error">This draft changed since you started editing. Copy anything you need, then discard your edits.</p>}
               {edit && <p><small>Unsaved edits. Saving returns the email to Draft, so it needs approval again.</small></p>}
-              <div className="actions">
+              {locked && (
+                <Unsettled
+                  send={gmail.sends.find((m) => m.draftId === d.id && m.status !== "failed")}
+                  busy={working}
+                  onResolve={(wasSent) => {
+                    const send = gmail.sends.find((m) => m.draftId === d.id && m.status === "uncertain");
+                    if (send) resolve(send.id, wasSent);
+                  }}
+                  onRefresh={() => void load()}
+                />
+              )}
+              {confirming?.id === d.id && confirming.version === d.version && d.status === "approved" && !edit && canSendReal && (
+                <ConfirmSend
+                  draft={d}
+                  sender={gmail.account!.email}
+                  repeat={confirming.repeat}
+                  busy={working}
+                  onSend={() => void sendReal(d, confirming.repeat)}
+                  onCancel={() => setConfirming(null)}
+                />
+              )}
+              {!locked && <div className="actions">
+                {!edit && d.status === "approved" && canSendReal && (
+                  <button
+                    type="button"
+                    disabled={working || d.contactId === null}
+                    onClick={() => setConfirming({ id: d.id, version: d.version, repeat: false })}
+                  >
+                    Send with Gmail…
+                  </button>
+                )}
                 {edit && (
                   <>
                     <button type="button" disabled={working || outdated} onClick={() => act(() => editDraft(user.id, d.id, edit), d.id)}>Save edits</button>
@@ -322,11 +407,13 @@ export default function DraftsPage({ user, onSignedOut, active }: Props) {
                 >
                   Delete
                 </button>
-              </div>
+              </div>}
             </article>
           );
         })}
       </section>
+
+      <RealHistory sends={gmail.sends} />
 
       <section className="card stack">
         <h2>Simulated mailbox</h2>

@@ -129,7 +129,7 @@ export function draftRoutes(pool: pg.Pool, chat: Chat): Router {
     const input = parse(versionSchema, req.body, res);
     if (!input) return;
     // Check before spending model time.
-    if (draft.status === "sent" || draft.version !== input.version || draft.contactId === null) {
+    if (draft.status === "sent" || draft.status === "sending" || draft.version !== input.version || draft.contactId === null) {
       return void res.status(409).json({ error: "This draft can no longer be regenerated. Refresh to see it." });
     }
     if (draft.status === "rejected" && (await repo.findOpenDraft(pool, userId, draft.contactId))) {

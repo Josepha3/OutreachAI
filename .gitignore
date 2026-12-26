@@ -6,3 +6,8 @@ dist/
 *.pdf
 !client/public/sample-resume.pdf
 !server/test/fixtures/locked.pdf
+
+# Google credential downloads and token keys never belong in Git.
+client_secret*.json
+.env.*
+!.env.example

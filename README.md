@@ -1,8 +1,8 @@
 # OutreachAI
 
-A web app for managing professional outreach: private contacts, AI resume analysis, contact ranking and AI-drafted email that you approve. Sending is simulated.
+A web app for managing professional outreach: private contacts, AI resume analysis, contact ranking and AI-drafted email that you approve, then send through Gmail or a simulated mailbox.
 
-**Status:** Phase 6 of 10 (drafts and simulated sending). See [docs/ROADMAP.md](docs/ROADMAP.md).
+**Status:** Phase 7 of 10 (Gmail sending). See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 > Local use only. There is no HTTPS setup yet, so the API listens on 127.0.0.1.
 
@@ -124,8 +124,8 @@ Save a resume, a ranking goal and selected contacts, then open **Drafts**. Enter
 the name that signs your emails, pick a purpose (internship inquiry, networking
 or referral request) and generate one email or all the missing ones.
 
-**No email is ever sent.** "Simulated send" records the approved text in a
-mailbox inside the app. There is no mail library or mail server in the project.
+**Simulated send never emails anyone.** It records the approved text in a
+mailbox inside the app. Real sending is a separate, optional button (below).
 
 ### Lifecycle
 
@@ -193,6 +193,67 @@ npm run draft:bench -- --count 12
 
 **Real model speed and writing quality for drafting are not yet measured.**
 
+## Real sending with Gmail
+
+Optional. Setup, Google's limits and a manual test are in
+[docs/GMAIL_SETUP.md](docs/GMAIL_SETUP.md). **Automated tests use a fake Google;
+real delivery is verified only by that manual test.**
+
+Connect Gmail on the Drafts tab, approve a draft, choose **Send with Gmail…**,
+check sender, recipient, subject and body, then confirm. There is no batch real
+send and nothing is sent automatically.
+
+```
+approved draft --confirm--> pending --> sending --> sent
+                               |           |------> failed     (draft approved again)
+                               |           +------> uncertain  (draft stays locked)
+                               +---crash----------> failed                |
+                          uncertain --you check Gmail--> sent, or failed (draft needs approval)
+```
+
+| Result | When |
+|---|---|
+| sent | Gmail returned a message id |
+| failed: nothing was sent | no connection made, or HTTP 400, 401, 403, 404, 413, 429 |
+| uncertain | timeout, dropped connection, 5xx, other statuses, unreadable success |
+
+Each click makes at most one call to Gmail. Nothing is retried automatically.
+
+### Why exactly-once is not possible
+
+PostgreSQL and Gmail cannot share a transaction. The app can stop after Gmail
+accepts a message but before the result is saved, or the reply can be lost, and
+`messages.send` offers no idempotency key. So the app guarantees **at most one
+automatic attempt** and admits when it does not know. With send-only permission
+it cannot look in your mailbox, so you settle uncertain cases. Each message
+carries our own `Message-ID`, but search by recipient too, since that header may
+not be kept.
+
+### Safeguards
+
+- Scopes: `openid email gmail.send`. No mail can be read.
+- Sign-in uses a single-use, 10-minute state tied to your login session and a cookie, plus PKCE.
+- Tokens are AES-256-GCM encrypted with a key from `.env`, bound to the owning user, and never sent to the browser or logged.
+- The server checks approval, version, sender and recipient again at send time.
+- A row lock and a unique index block concurrent duplicates.
+- Limits: 20 real emails per 24 hours (`GMAIL_DAILY_LIMIT`, at most 50) and 10 send requests per 10 minutes.
+- A second real email to the same address needs an extra confirmation.
+- Reserved sample domains such as `.example` are refused.
+
+Limits of this design: one server process is assumed; disconnecting revokes
+Google access unless another local account uses the same Gmail address; the
+encryption key sits beside the app, so it protects a leaked database, not a
+compromised computer. Email history is not encrypted.
+
+### Schema (migration 006)
+
+| Table | Holds |
+|---|---|
+| `gmail_connections` | one per user: address, encrypted tokens, status |
+| `gmail_oauth_states` | consent in progress, hashed |
+| `gmail_sends` | every attempt: snapshot, status, Gmail ids, error |
+| `email_drafts` | gains the locked `sending` status |
+
 ## Architecture
 
 Resume flow: PDF > isolated parser process > Ollama on this computer > validation > you review > PostgreSQL.
@@ -222,6 +283,10 @@ Inside the server, each feature has its own folder:
 | `drafts/generate.ts` | Prompt, validation, greeting and sign-off |
 | `drafts/repository.ts` | State changes and mailbox |
 | `drafts/routes.ts` | API, limits, cancellation |
+| `gmail/google.ts` | The only calls to Google; classifies send results |
+| `gmail/connection.ts`, `gmail/crypto.ts` | OAuth and encrypted tokens |
+| `gmail/sending.ts` | Send lifecycle, limits, recovery |
+| `gmail/message.ts`, `gmail/routes.ts`, `gmail/config.ts` | Message format, API, settings |
 | `csrf.ts` | Cross-site request protection |
 | `db/migrations/` | Versioned schema changes |
 

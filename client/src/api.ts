@@ -4,7 +4,7 @@ export type NewContact = Omit<Contact, "id">;
 export type Credentials = { email: string; password: string };
 
 export class ApiError extends Error {
-  constructor(message: string, readonly status: number) {
+  constructor(message: string, readonly status: number, readonly repeat = false) {
     super(message);
   }
 }
@@ -27,7 +27,7 @@ async function request<T>(path: string, method = "GET", body?: unknown, asUser?:
   if (res.status === 412) window.location.reload();
   if (!res.ok) {
     const data = await res.json().catch(() => null);
-    throw new ApiError(data?.error ?? "Cannot reach the server", res.status);
+    throw new ApiError(data?.error ?? "Cannot reach the server", res.status, data?.repeat === true);
   }
   return (res.status === 204 ? undefined : await res.json()) as T;
 }
@@ -102,7 +102,7 @@ export type Draft = {
   purpose: Purpose;
   subject: string;
   body: string;
-  status: "draft" | "approved" | "rejected" | "sent";
+  status: "draft" | "approved" | "rejected" | "sending" | "sent";
   version: number;
 };
 export type SentMessage = { id: number; recipientName: string; recipientEmail: string; subject: string; body: string; sentAt: string };
@@ -128,3 +128,40 @@ export const draftAction = (userId: number, draft: Draft, action: "approve" | "r
   request<{ draft: Draft }>(`/api/drafts/${draft.id}/${action}`, "POST", { version: draft.version }, userId);
 export const deleteDraft = (userId: number, draft: Draft) =>
   request<unknown>(`/api/drafts/${draft.id}?version=${draft.version}`, "DELETE", undefined, userId);
+
+export type GmailSend = {
+  id: number;
+  draftId: number | null;
+  senderEmail: string;
+  recipientName: string;
+  recipientEmail: string;
+  subject: string;
+  body: string;
+  messageId: string;
+  status: "pending" | "sending" | "sent" | "failed" | "uncertain";
+  gmailMessageId: string | null;
+  error: string | null;
+  resolvedByUser: boolean;
+  createdAt: string;
+};
+export type GmailState = {
+  configured: boolean;
+  account: { email: string; needsReconnect: boolean } | null;
+  sends: GmailSend[];
+  usedToday: number;
+  dailyLimit: number;
+};
+
+export const getGmail = (userId: number) => request<GmailState>("/api/gmail", "GET", undefined, userId);
+export const connectGmail = (userId: number) => request<{ url: string }>("/api/gmail/connect", "POST", undefined, userId);
+export const disconnectGmail = (userId: number) =>
+  request<{ revoked: boolean }>("/api/gmail", "DELETE", undefined, userId);
+export const sendWithGmail = (userId: number, draft: Draft, sender: string, repeat: boolean) =>
+  request<{ send: GmailSend }>(
+    `/api/gmail/send/${draft.id}`,
+    "POST",
+    { version: draft.version, sender, recipient: draft.recipientEmail, repeat },
+    userId,
+  );
+export const resolveSend = (userId: number, sendId: number, wasSent: boolean) =>
+  request<unknown>(`/api/gmail/sends/${sendId}/resolve`, "POST", { wasSent }, userId);
