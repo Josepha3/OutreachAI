@@ -104,6 +104,7 @@ export type Draft = {
   body: string;
   status: "draft" | "approved" | "rejected" | "sending" | "sent";
   version: number;
+  followUpOf: number | null;
 };
 export type SentMessage = { id: number; recipientName: string; recipientEmail: string; subject: string; body: string; sentAt: string };
 export type DraftState = {
@@ -146,14 +147,15 @@ export type GmailSend = {
 };
 export type GmailState = {
   configured: boolean;
-  account: { email: string; needsReconnect: boolean } | null;
+  account: { email: string; needsReconnect: boolean; canTrack: boolean } | null;
   sends: GmailSend[];
   usedToday: number;
   dailyLimit: number;
 };
 
 export const getGmail = (userId: number) => request<GmailState>("/api/gmail", "GET", undefined, userId);
-export const connectGmail = (userId: number) => request<{ url: string }>("/api/gmail/connect", "POST", undefined, userId);
+export const connectGmail = (userId: number, tracking: boolean) =>
+  request<{ url: string }>("/api/gmail/connect", "POST", { tracking }, userId);
 export const disconnectGmail = (userId: number) =>
   request<{ revoked: boolean }>("/api/gmail", "DELETE", undefined, userId);
 export const sendWithGmail = (userId: number, draft: Draft, sender: string, repeat: boolean) =>
@@ -165,3 +167,48 @@ export const sendWithGmail = (userId: number, draft: Draft, sender: string, repe
   );
 export const resolveSend = (userId: number, sendId: number, wasSent: boolean) =>
   request<unknown>(`/api/gmail/sends/${sendId}/resolve`, "POST", { wasSent }, userId);
+
+export type TrackingStatus =
+  | "uncertain" | "closed" | "replied" | "bounced" | "follow_up_drafted" | "follow_up_due" | "awaiting_reply";
+export type Conversation = {
+  id: number;
+  recipientName: string;
+  recipientEmail: string;
+  company: string;
+  subject: string;
+  status: TrackingStatus;
+  sentAt: string | null;
+  lastReplyAt: string | null;
+  dueAt: string | null;
+  checkedAt: string | null;
+  dismissedAt: string | null;
+  unavailable: boolean;
+  replyCount: number;
+  autoCount: number;
+  followUpsSent: number;
+};
+export type TrackingState = {
+  configured: boolean;
+  account: { email: string; active: boolean; canTrack: boolean } | null;
+  sync: { lastSyncAt: string | null; status: "ok" | "partial" | "failed" | null; error: string | null };
+  intervalDays: number;
+  simulatedCount: number;
+  conversations: Conversation[];
+};
+export type ConversationDetail = {
+  emails: { id: number; subject: string; body: string; status: string; at: string }[];
+  replies: { id: number; fromEmail: string; fromName: string; kind: "reply" | "auto" | "bounce"; at: string }[];
+};
+export type SyncResult = { status: "ok" | "partial" | "failed"; checked: number; newReplies: number; remaining: number; error: string | null };
+export type ConversationAction = "close" | "reopen" | "dismiss" | "restore" | "postpone";
+
+export const getTracking = (userId: number) => request<TrackingState>("/api/tracking", "GET", undefined, userId);
+export const syncReplies = (userId: number) => request<SyncResult>("/api/tracking/sync", "POST", undefined, userId);
+export const saveInterval = (userId: number, intervalDays: number) =>
+  request<unknown>("/api/tracking/settings", "PUT", { intervalDays }, userId);
+export const getConversation = (userId: number, id: number) =>
+  request<ConversationDetail>(`/api/tracking/${id}`, "GET", undefined, userId);
+export const conversationAction = (userId: number, id: number, action: ConversationAction, days?: number) =>
+  request<unknown>(`/api/tracking/${id}/action`, "POST", { action, days }, userId);
+export const draftFollowUp = (userId: number, id: number) =>
+  request<{ draftId: number; skipped?: boolean }>(`/api/tracking/${id}/follow-up`, "POST", undefined, userId);

@@ -63,3 +63,9 @@ progress { width: 100%; accent-color: var(--accent); }
 .confirm dt { font-weight: 600; }
 .confirm dd { margin: 0; overflow-wrap: anywhere; }
 code { overflow-wrap: anywhere; }
+.conversation { border-top: 1px solid var(--line); padding-top: 16px; display: grid; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 0; font-size: 14px; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; }
+.filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.filters input, .filters select { width: 100%; min-width: 0; }

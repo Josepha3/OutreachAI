@@ -164,9 +164,9 @@ export default function DraftsPage({ user, onSignedOut, active, gmailNotice }: P
     await act(() => saveSenderName(user.id, name));
   }
 
-  async function connect() {
+  async function connect(tracking: boolean) {
     if (edits.size > 0 && !window.confirm("Connecting leaves this page and discards unsaved email edits. Continue?")) return;
-    await act(async () => window.location.assign((await connectGmail(user.id)).url));
+    await act(async () => window.location.assign((await connectGmail(user.id, tracking)).url));
   }
 
   function disconnect() {
@@ -332,7 +332,7 @@ export default function DraftsPage({ user, onSignedOut, active, gmailNotice }: P
           return (
             <article key={d.id} className="draft">
               <p>
-                <strong>To {d.recipientName}</strong> <small>{d.recipientEmail} · {purposeLabels[d.purpose]}</small>
+                <strong>To {d.recipientName}</strong> <small>{d.recipientEmail} · {d.followUpOf === null ? purposeLabels[d.purpose] : "Follow-up"}</small>
                 <span className="badge">{statusLabels[d.status]}</span>
               </p>
               {d.contactId === null && <p className="error">This contact was deleted, so the email cannot be sent.</p>}
@@ -380,7 +380,7 @@ export default function DraftsPage({ user, onSignedOut, active, gmailNotice }: P
                 {!edit && d.status === "draft" && (
                   <button type="button" disabled={working || d.contactId === null} onClick={() => act(() => draftAction(user.id, d, "approve"))}>Approve</button>
                 )}
-                {!edit && d.status === "approved" && (
+                {!edit && d.status === "approved" && d.followUpOf === null && (
                   <button
                     type="button"
                     disabled={working || d.contactId === null}
@@ -393,7 +393,9 @@ export default function DraftsPage({ user, onSignedOut, active, gmailNotice }: P
                     Simulated send
                   </button>
                 )}
-                <button type="button" className="link" disabled={blocked || d.contactId === null} onClick={() => regenerate(d)}>Regenerate</button>
+                {d.followUpOf === null && (
+                  <button type="button" className="link" disabled={blocked || d.contactId === null} onClick={() => regenerate(d)}>Regenerate</button>
+                )}
                 {d.status !== "rejected" && (
                   <button type="button" className="ghost" disabled={working} onClick={() => act(() => draftAction(user.id, d, "reject"))}>Reject</button>
                 )}

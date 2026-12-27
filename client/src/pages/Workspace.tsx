@@ -5,8 +5,9 @@ import ContactsPage from "./ContactsPage";
 import DraftsPage from "./DraftsPage";
 import RankingPage from "./RankingPage";
 import ResumePage from "./ResumePage";
+import TrackingPage from "./TrackingPage";
 
-const views = { contacts: "Contacts", resume: "Resume", ranking: "Ranking", drafts: "Drafts" } as const;
+const views = { contacts: "Contacts", resume: "Resume", ranking: "Ranking", drafts: "Drafts", tracking: "Tracking" } as const;
 type View = keyof typeof views;
 
 type Props = { user: User; onSignedOut: () => void };
@@ -77,6 +78,9 @@ export default function Workspace({ user, onSignedOut }: Props) {
       </div>
       <div className="stack" hidden={view !== "drafts"}>
         <DraftsPage user={user} onSignedOut={onSignedOut} active={view === "drafts"} gmailNotice={gmailNotice} />
+      </div>
+      <div className="stack" hidden={view !== "tracking"}>
+        <TrackingPage user={user} onSignedOut={onSignedOut} active={view === "tracking"} onOpenDrafts={() => setView("drafts")} />
       </div>
     </main>
   );
