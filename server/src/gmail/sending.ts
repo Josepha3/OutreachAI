@@ -8,7 +8,7 @@ import { buildRawMessage, recipientProblem } from "./message.js";
 import { blockedReason } from "../tracking/followup.js";
 import { ReadError } from "../tracking/gmail-read.js";
 import { findConversation } from "../tracking/repository.js";
-import { checkNow } from "../tracking/sync.js";
+import { checkNow, dropFollowUps } from "../tracking/sync.js";
 
 /**
  * Lifecycle of one attempt:
@@ -256,6 +256,8 @@ async function deliver(
     const known = error instanceof google.GoogleError || error instanceof ReadError || error instanceof Refused;
     const reason = known ? (error as Error).message : "Could not prepare the email.";
     const failed = await record(pool, userId, attempt, { status: "failed", error: `${reason} Nothing was sent.` });
+    // The draft was locked for sending while the reply was found, so drop it now.
+    if (attempt.followUpOf !== null) await dropFollowUps(pool, attempt.followUpOf);
     if (!known) throw error;
     return failed;
   }

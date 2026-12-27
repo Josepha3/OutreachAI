@@ -17,6 +17,16 @@ import { getMessage, getProfile, getThread, listHistory, ReadError } from "./gma
 export const THREADS_PER_RUN = 100;
 const MAX_HISTORY_PAGES = 50;
 
+/** Someone answered or the address bounced: a waiting follow-up must not go out. */
+export async function dropFollowUps(db: pg.Pool | pg.PoolClient, conversationId: number): Promise<void> {
+  await db.query(
+    `UPDATE email_drafts SET status = 'rejected', version = version + 1, updated_at = now()
+     WHERE follow_up_of = $1 AND status IN ('draft', 'approved')
+       AND EXISTS (SELECT 1 FROM replies WHERE conversation_id = $1 AND kind IN ('reply', 'bounce'))`,
+    [conversationId],
+  );
+}
+
 /** Gives every delivered or uncertain email a conversation. Safe to repeat. */
 export async function adoptSends(pool: pg.Pool, userId: number): Promise<void> {
   await transaction(pool, async (client) => {
@@ -94,13 +104,7 @@ async function checkThread(pool: pg.Pool, fetcher: Fetch, token: string, userId:
          rfc_message_id = coalesce($2, rfc_message_id), manual_outbound_at = $3 WHERE id = $1`,
       [target.id, messageId, manual === null ? null : new Date(manual)],
     );
-    // Someone answered or the address bounced: a waiting follow-up must not go out.
-    await client.query(
-      `UPDATE email_drafts SET status = 'rejected', version = version + 1, updated_at = now()
-       WHERE follow_up_of = $1 AND status IN ('draft', 'approved')
-         AND EXISTS (SELECT 1 FROM replies WHERE conversation_id = $1 AND kind IN ('reply', 'bounce'))`,
-      [target.id],
-    );
+    await dropFollowUps(client, target.id);
     return found;
   });
 }
