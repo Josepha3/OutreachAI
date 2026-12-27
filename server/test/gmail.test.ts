@@ -193,7 +193,7 @@ describe("connecting Gmail", () => {
     const stored = await row();
     expect(JSON.stringify(stored)).not.toMatch(/refresh-g-alice|access-/);
     const status = await gmail();
-    expect(status.account).toEqual({ email: "alice@gmail-test.dev", needsReconnect: false });
+    expect(status.account).toEqual({ email: "alice@gmail-test.dev", needsReconnect: false, canTrack: false });
     expect(JSON.stringify(status)).not.toMatch(/token|secret|v1\./i);
     expect((calls[0]!.body as URLSearchParams).get("code_verifier")).toBeTruthy();
   });

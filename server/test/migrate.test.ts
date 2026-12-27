@@ -15,7 +15,7 @@ describe("upgrading a Phase 1 database", () => {
     await pool.query(await readFile(new URL("../src/db/migrations/001_contacts.sql", import.meta.url), "utf8"));
     await pool.query("INSERT INTO contacts (name, email) VALUES ('Old Friend', 'old@acme.example')");
 
-    expect(await migrate(pool)).toEqual(["001_contacts.sql", "002_accounts.sql", "003_resumes.sql", "004_ranking.sql", "005_drafts.sql", "006_gmail.sql"]);
+    expect(await migrate(pool)).toEqual(["001_contacts.sql", "002_accounts.sql", "003_resumes.sql", "004_ranking.sql", "005_drafts.sql", "006_gmail.sql", "007_tracking.sql"]);
     expect(await migrate(pool)).toEqual([]);
 
     const user = (await createUser(pool, "me@test.example", "unused"))!;

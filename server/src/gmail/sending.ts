@@ -5,6 +5,10 @@ import type { GmailConfig } from "./config.js";
 import { accessToken, expireAccessToken } from "./connection.js";
 import * as google from "./google.js";
 import { buildRawMessage, recipientProblem } from "./message.js";
+import { blockedReason } from "../tracking/followup.js";
+import { ReadError } from "../tracking/gmail-read.js";
+import { findConversation } from "../tracking/repository.js";
+import { checkNow } from "../tracking/sync.js";
 
 /**
  * Lifecycle of one attempt:
@@ -116,10 +120,10 @@ function claim(pool: pg.Pool, config: GmailConfig, userId: number, draftId: numb
 
     const found = await client.query<{
       status: string; version: number; contactId: number | null;
-      recipientName: string; recipientEmail: string; subject: string; body: string;
+      recipientName: string; recipientEmail: string; subject: string; body: string; followUpOf: number | null;
     }>(
       `SELECT status, version, contact_id AS "contactId", recipient_name AS "recipientName",
-         recipient_email AS "recipientEmail", subject, body
+         recipient_email AS "recipientEmail", subject, body, follow_up_of AS "followUpOf"
        FROM email_drafts WHERE id = $1 AND user_id = $2 FOR UPDATE`,
       [draftId, userId],
     );
@@ -137,7 +141,13 @@ function claim(pool: pg.Pool, config: GmailConfig, userId: number, draftId: numb
     if ((await usedToday(client, userId)) >= config.dailyLimit) {
       throw new Refused(`You reached the limit of ${config.dailyLimit} real emails in 24 hours`, 429);
     }
-    if (!request.repeat) {
+    // A follow-up is a deliberate second email, but only while the conversation still allows it.
+    if (draft.followUpOf !== null) {
+      const conversation = await findConversation(client, userId, draft.followUpOf);
+      const reason = conversation ? blockedReason(conversation) : "Conversation not found";
+      if (reason) throw new Refused(reason);
+      if (conversation!.accountEmail !== account.email) throw new Refused("Connect the Gmail account that sent the original");
+    } else if (!request.repeat) {
       const before = await client.query(
         `SELECT 1 FROM gmail_sends WHERE user_id = $1 AND lower(recipient_email) = lower($2)
            AND (status <> 'failed' OR resolved_by_user) LIMIT 1`,
@@ -151,11 +161,12 @@ function claim(pool: pg.Pool, config: GmailConfig, userId: number, draftId: numb
     );
     const messageId = `<${randomUUID()}@outreachai.local>`;
     const inserted = await client.query<Send>(
-      `INSERT INTO gmail_sends (user_id, draft_id, sender_email, recipient_name, recipient_email, subject, body, message_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING ${columns}`,
-      [userId, draftId, account.email, draft.recipientName, draft.recipientEmail, draft.subject, draft.body, messageId],
+      `INSERT INTO gmail_sends
+         (user_id, draft_id, sender_email, recipient_name, recipient_email, subject, body, message_id, conversation_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING ${columns}`,
+      [userId, draftId, account.email, draft.recipientName, draft.recipientEmail, draft.subject, draft.body, messageId, draft.followUpOf],
     );
-    return inserted.rows[0]!;
+    return { ...inserted.rows[0]!, followUpOf: draft.followUpOf };
   });
 }
 
@@ -164,7 +175,8 @@ function record(pool: pg.Pool, userId: number, attempt: Send, outcome: google.Se
   return transaction(pool, async (client) => {
     const sent = outcome.status === "sent" ? outcome : null;
     const updated = await client.query<Send>(
-      `UPDATE gmail_sends SET status = $3, gmail_message_id = $4, gmail_thread_id = $5, error = $6, updated_at = now()
+      `UPDATE gmail_sends SET status = $3, gmail_message_id = $4, gmail_thread_id = $5, error = $6, updated_at = now(),
+         sent_at = CASE WHEN $3 = 'sent' THEN now() END
        WHERE id = $1 AND user_id = $2 AND status IN ('pending', 'sending', 'uncertain') RETURNING ${columns}`,
       [
         attempt.id,
@@ -177,7 +189,15 @@ function record(pool: pg.Pool, userId: number, attempt: Send, outcome: google.Se
     );
     const row = updated.rows[0];
     if (!row) return (await client.query<Send>(`SELECT ${columns} FROM gmail_sends WHERE id = $1`, [attempt.id])).rows[0]!;
-    if (row.status === "sent") await setDraft(client, userId, row.draftId, "sent");
+    if (row.status === "sent") {
+      await setDraft(client, userId, row.draftId, "sent");
+      // A new email restarts the reminder clock.
+      await client.query(
+        `UPDATE conversations SET postponed_until = NULL, dismissed_at = NULL, needs_check = true
+         WHERE id = (SELECT conversation_id FROM gmail_sends WHERE id = $1)`,
+        [row.id],
+      );
+    }
     if (row.status === "failed") await setDraft(client, userId, row.draftId, "approved");
     return row;
   });
@@ -205,11 +225,23 @@ async function deliver(
   config: GmailConfig,
   fetcher: google.Fetch,
   userId: number,
-  attempt: Send,
+  attempt: Send & { followUpOf: number | null },
 ): Promise<Send> {
   let token: string;
   let raw: string;
+  let threadId: string | undefined;
   try {
+    let inReplyTo: string | null = null;
+    if (attempt.followUpOf !== null) {
+      // Look once more: a reply may have arrived since the follow-up was approved.
+      await checkNow(pool, config, fetcher, userId, attempt.followUpOf);
+      const conversation = (await findConversation(pool, userId, attempt.followUpOf))!;
+      if (conversation.replyCount > 0 || conversation.bounced) {
+        throw new Refused("They replied or the address bounced, so the follow-up was stopped.");
+      }
+      threadId = conversation.threadId ?? undefined;
+      inReplyTo = conversation.rfcMessageId;
+    }
     token = await accessToken(pool, config, fetcher, userId, attempt.senderEmail);
     raw = buildRawMessage({
       from: attempt.senderEmail,
@@ -217,12 +249,14 @@ async function deliver(
       subject: attempt.subject,
       body: attempt.body,
       messageId: attempt.messageId,
+      inReplyTo,
     });
   } catch (error) {
     // Gmail was not called, so this is definitely not sent.
-    const reason = error instanceof google.GoogleError ? error.message : "Could not prepare the email.";
+    const known = error instanceof google.GoogleError || error instanceof ReadError || error instanceof Refused;
+    const reason = known ? (error as Error).message : "Could not prepare the email.";
     const failed = await record(pool, userId, attempt, { status: "failed", error: `${reason} Nothing was sent.` });
-    if (!(error instanceof google.GoogleError)) throw error;
+    if (!known) throw error;
     return failed;
   }
 
@@ -233,7 +267,7 @@ async function deliver(
   );
   if (!started.rowCount) throw new Refused("This attempt expired before sending. Try again.");
 
-  const outcome = await google.sendRaw(fetcher, token, raw);
+  const outcome = await google.sendRaw(fetcher, token, raw, threadId);
   if (outcome.status === "failed" && outcome.authExpired) await expireAccessToken(pool, userId);
   return record(pool, userId, attempt, outcome);
 }
@@ -242,7 +276,8 @@ async function deliver(
 export function resolveUncertain(pool: pg.Pool, userId: number, sendId: number, wasSent: boolean): Promise<Send | null> {
   return transaction(pool, async (client) => {
     const result = await client.query<Send>(
-      `UPDATE gmail_sends SET status = $3, resolved_by_user = true, error = $4, updated_at = now()
+      `UPDATE gmail_sends SET status = $3, resolved_by_user = true, error = $4, updated_at = now(),
+         sent_at = CASE WHEN $3 = 'sent' THEN created_at END
        WHERE id = $1 AND user_id = $2 AND status = 'uncertain' RETURNING ${columns}`,
       [sendId, userId, wasSent ? "sent" : "failed", wasSent ? null : "You confirmed it was not sent."],
     );

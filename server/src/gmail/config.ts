@@ -7,7 +7,9 @@ export type GmailConfig = {
 };
 
 export const SEND_SCOPE = "https://www.googleapis.com/auth/gmail.send";
-// openid and email only tell us which account was connected. Nothing here can read mail.
+// Optional, asked for separately: message headers only (never bodies), to notice replies.
+export const TRACK_SCOPE = "https://www.googleapis.com/auth/gmail.metadata";
+// openid and email only tell us which account was connected. These cannot read mail.
 export const SCOPES = ["openid", "email", SEND_SCOPE];
 export const CALLBACK_PATH = "/api/gmail/callback";
 

@@ -96,7 +96,9 @@ export function gmailRoutes(pool: pg.Pool, { config, fetch }: Gmail): Router {
   });
 
   router.post("/connect", limiter(10), async (req, res) => {
-    const { url, cookie } = await connection.beginConnect(pool, config!, res.locals.userId, sessionToken(req)!);
+    // Reading headers is only requested when the user asks for reply tracking.
+    const tracking = req.body?.tracking === true;
+    const { url, cookie } = await connection.beginConnect(pool, config!, res.locals.userId, sessionToken(req)!, tracking);
     res.cookie(COOKIE, cookie, { ...cookieOptions(), maxAge: connection.STATE_MINUTES * 60_000 });
     res.json({ url });
   });

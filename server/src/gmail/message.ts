@@ -23,9 +23,9 @@ function encodeHeader(text: string): string {
   return chunks.map((chunk) => `=?UTF-8?B?${base64(chunk)}?=`).join("\r\n ");
 }
 
-export type Mail = { from: string; to: string; subject: string; body: string; messageId: string };
+export type Mail = { from: string; to: string; subject: string; body: string; messageId: string; inReplyTo?: string | null };
 
-export function buildRawMessage({ from, to, subject, body, messageId }: Mail): string {
+export function buildRawMessage({ from, to, subject, body, messageId, inReplyTo }: Mail): string {
   if (!address.test(from) || !address.test(to)) throw new Error("Invalid address");
   const content = base64(body.replace(/\r\n?|\n/g, "\r\n")).replace(/.{76}/g, "$&\r\n");
   const message = [
@@ -33,6 +33,8 @@ export function buildRawMessage({ from, to, subject, body, messageId }: Mail): s
     `To: ${to}`,
     `Subject: ${encodeHeader(subject)}`,
     `Message-ID: ${messageId}`,
+    // Keeps a follow-up in the same conversation. Anything odd is left out.
+    ...(inReplyTo && /^<[^<>\s]{1,250}>$/.test(inReplyTo) ? [`In-Reply-To: ${inReplyTo}`, `References: ${inReplyTo}`] : []),
     "MIME-Version: 1.0",
     "Content-Type: text/plain; charset=UTF-8",
     "Content-Transfer-Encoding: base64",

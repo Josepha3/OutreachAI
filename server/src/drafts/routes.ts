@@ -31,9 +31,8 @@ function parse<T>(schema: z.ZodType<T>, value: unknown, res: Response): T | null
   return null;
 }
 
-export function draftRoutes(pool: pg.Pool, chat: Chat): Router {
+export function draftRoutes(pool: pg.Pool, chat: Chat, busy = { generating: false }): Router {
   const router = Router();
-  let generating = false; // a laptop model writes one email at a time
 
   const limiter = rateLimit({
     windowMs: 10 * 60_000,
@@ -87,9 +86,9 @@ export function draftRoutes(pool: pg.Pool, chat: Chat): Router {
           ? "Enter an outreach goal on the Ranking tab first"
           : null;
     if (missing) return void res.status(400).json({ error: missing });
-    if (generating) return void res.status(429).json({ error: "Another draft is being generated" });
+    if (busy.generating) return void res.status(429).json({ error: "Another draft is being generated" });
 
-    generating = true;
+    busy.generating = true; // a laptop model writes one email at a time
     const abort = new AbortController();
     res.on("close", () => abort.abort()); // Cancel in the browser stops the model
     try {
@@ -105,7 +104,7 @@ export function draftRoutes(pool: pg.Pool, chat: Chat): Router {
       if (!(error instanceof AiError)) throw error;
       res.status(error.status).json({ error: error.message });
     } finally {
-      generating = false;
+      busy.generating = false;
     }
   }
 
@@ -131,6 +130,9 @@ export function draftRoutes(pool: pg.Pool, chat: Chat): Router {
     // Check before spending model time.
     if (draft.status === "sent" || draft.status === "sending" || draft.version !== input.version || draft.contactId === null) {
       return void res.status(409).json({ error: "This draft can no longer be regenerated. Refresh to see it." });
+    }
+    if (draft.followUpOf !== null) {
+      return void res.status(409).json({ error: "Delete this follow-up and draft a new one from the Tracking tab" });
     }
     if (draft.status === "rejected" && (await repo.findOpenDraft(pool, userId, draft.contactId))) {
       return void res.status(409).json({ error: "This contact already has an open draft" });

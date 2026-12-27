@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import type pg from "pg";
-import { SCOPES, SEND_SCOPE, type GmailConfig } from "./config.js";
+import { SCOPES, SEND_SCOPE, TRACK_SCOPE, type GmailConfig } from "./config.js";
 import { transaction } from "../db/transaction.js";
 import { decrypt, encrypt } from "./crypto.js";
 import * as google from "./google.js";
@@ -16,6 +16,7 @@ type Row = {
   access_token_enc: string;
   access_expires_at: Date;
   status: "active" | "needs_reconnect";
+  can_track: boolean;
 };
 
 async function findRow(pool: pg.Pool, userId: number): Promise<Row | null> {
@@ -24,11 +25,11 @@ async function findRow(pool: pg.Pool, userId: number): Promise<Row | null> {
 
 export async function connectionStatus(pool: pg.Pool, userId: number) {
   const row = await findRow(pool, userId);
-  return row ? { email: row.email, needsReconnect: row.status !== "active" } : null;
+  return row ? { email: row.email, needsReconnect: row.status !== "active", canTrack: row.can_track } : null;
 }
 
 /** Records a consent attempt and returns Google's URL plus the value for the browser's cookie. */
-export async function beginConnect(pool: pg.Pool, config: GmailConfig, userId: number, sessionToken: string) {
+export async function beginConnect(pool: pg.Pool, config: GmailConfig, userId: number, sessionToken: string, tracking = false) {
   const state = randomBytes(32).toString("base64url");
   const cookie = randomBytes(32).toString("base64url");
   const verifier = randomBytes(48).toString("base64url");
@@ -44,7 +45,7 @@ export async function beginConnect(pool: pg.Pool, config: GmailConfig, userId: n
     client_id: config.clientId,
     redirect_uri: config.redirectUri,
     response_type: "code",
-    scope: SCOPES.join(" "),
+    scope: [...SCOPES, ...(tracking ? [TRACK_SCOPE] : [])].join(" "),
     access_type: "offline", // gives a refresh token
     prompt: "consent select_account",
     state,
@@ -97,11 +98,12 @@ export async function finishConnect(
     const live = await client.query("DELETE FROM gmail_oauth_states WHERE state_hash = $1", [attempt.stateHash]);
     if (!live.rowCount) return false;
     await client.query(
-      `INSERT INTO gmail_connections (user_id, google_sub, email, refresh_token_enc, access_token_enc, access_expires_at)
-       VALUES ($1, $2, $3, $4, $5, $6)
+      `INSERT INTO gmail_connections (user_id, google_sub, email, refresh_token_enc, access_token_enc, access_expires_at, can_track)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
        ON CONFLICT (user_id) DO UPDATE SET google_sub = EXCLUDED.google_sub, email = EXCLUDED.email,
          refresh_token_enc = EXCLUDED.refresh_token_enc, access_token_enc = EXCLUDED.access_token_enc,
-         access_expires_at = EXCLUDED.access_expires_at, status = 'active', connected_at = now()`,
+         access_expires_at = EXCLUDED.access_expires_at, status = 'active', connected_at = now(),
+         can_track = EXCLUDED.can_track`,
       [
         userId,
         who.sub,
@@ -109,6 +111,7 @@ export async function finishConnect(
         encrypt(config.key, refreshToken, context(userId, "refresh")),
         encrypt(config.key, tokens.accessToken, context(userId, "access")),
         tokens.expiresAt,
+        tokens.scopes.includes(TRACK_SCOPE),
       ],
     );
     return true;

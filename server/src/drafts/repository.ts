@@ -13,10 +13,11 @@ export type Draft = {
   body: string;
   status: Status;
   version: number;
+  followUpOf: number | null;
 };
 
 const columns = `id, contact_id AS "contactId", recipient_name AS "recipientName",
-  recipient_email AS "recipientEmail", purpose, subject, body, status, version`;
+  recipient_email AS "recipientEmail", purpose, subject, body, status, version, follow_up_of AS "followUpOf"`;
 
 // Every statement filters on user_id.
 export async function listDrafts(pool: pg.Pool, userId: number): Promise<Draft[]> {
@@ -99,6 +100,7 @@ export function simulateSend(pool: pg.Pool, userId: number, id: number, version:
     const result = await client.query<Draft>(
       `UPDATE email_drafts SET status = 'sent', version = version + 1, updated_at = now()
        WHERE id = $1 AND user_id = $2 AND version = $3 AND status = 'approved' AND contact_id IS NOT NULL
+         AND follow_up_of IS NULL
        RETURNING ${columns}`,
       [id, userId, version],
     );

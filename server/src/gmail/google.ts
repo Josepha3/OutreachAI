@@ -108,7 +108,7 @@ const NEVER_CONNECTED = new Set(["ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "ENET
  * Makes exactly one attempt. "failed" is only used when Gmail certainly did not accept
  * the message; anything doubtful is "uncertain" and must not be retried automatically.
  */
-export async function sendRaw(send: Fetch, accessToken: string, raw: string, timeoutMs = 30_000): Promise<SendOutcome> {
+export async function sendRaw(send: Fetch, accessToken: string, raw: string, threadId?: string): Promise<SendOutcome> {
   const unknown: SendOutcome = {
     status: "uncertain",
     error: "No clear answer from Gmail. The email may or may not have been sent.",
@@ -118,9 +118,9 @@ export async function sendRaw(send: Fetch, accessToken: string, raw: string, tim
     res = await send(SEND_URL, {
       method: "POST",
       redirect: "error",
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: AbortSignal.timeout(30_000),
       headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ raw }),
+      body: JSON.stringify(threadId ? { raw, threadId } : { raw }),
     });
   } catch (error) {
     const code = (error as { cause?: { code?: string } }).cause?.code;

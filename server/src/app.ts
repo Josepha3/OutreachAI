@@ -13,6 +13,8 @@ import { draftRoutes } from "./drafts/routes.js";
 import { CALLBACK_PATH, gmailConfig } from "./gmail/config.js";
 import { type Gmail, gmailCallback, gmailRoutes } from "./gmail/routes.js";
 import { importRoutes } from "./import/routes.js";
+import { automationRoutes } from "./tracking/automation.js";
+import { trackingRoutes } from "./tracking/routes.js";
 import { rankingRoutes } from "./ranking/routes.js";
 import { resumeRoutes } from "./resume/routes.js";
 
@@ -30,6 +32,8 @@ export function createApp(
   chat: Chat = createOllamaChat(ollamaConfig()),
   embedder: Embedder = createOllamaEmbedder(),
   gmail: Gmail = { config: gmailConfig(), fetch },
+  // Automated tests pass their own token.
+  automationToken = process.env.NODE_ENV === "test" ? undefined : process.env.AUTOMATION_TOKEN,
 ) {
   const app = express();
   app.use(helmet());
@@ -53,7 +57,11 @@ export function createApp(
   app.use("/api/contacts", requireAuth(pool), contactRoutes(pool));
   app.use("/api/resume", requireAuth(pool), resumeRoutes(pool, chat));
   app.use("/api/ranking", requireAuth(pool), rankingRoutes(pool, embedder));
-  app.use("/api/drafts", requireAuth(pool), draftRoutes(pool, chat));
+  const busy = { generating: false };
+  app.use("/api/drafts", requireAuth(pool), draftRoutes(pool, chat, busy));
+  app.use("/api/tracking", requireAuth(pool), trackingRoutes(pool, chat, gmail, busy));
+  // Not under /api, so the web server never forwards browsers to it.
+  app.use("/internal/automation", automationRoutes(pool, gmail, automationToken));
   app.use((_req, res) => {
     res.status(404).json({ error: "Not found" });
   });
