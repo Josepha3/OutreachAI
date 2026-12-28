@@ -14,6 +14,7 @@ export class FakeGmail {
   sendStatus = 200;
   readStatus = 200;
   failThreadAfter: { count: number; status: number } | null = null;
+  onThreadRead: (() => Promise<unknown>) | null = null;
   private counter = 1000;
   private threadReads = 0;
 
@@ -87,6 +88,7 @@ export class FakeGmail {
     }
     const [, kind, id] = path.split("/");
     if (kind === "threads") {
+      await this.onThreadRead?.();
       this.threadReads += 1;
       if (this.failThreadAfter) {
         if (this.failThreadAfter.count <= 0) return reply(this.failThreadAfter.status);

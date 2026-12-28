@@ -38,7 +38,7 @@ export function derive(row: Row, intervalDays: number, now = new Date()): Conver
   const followUpsSent = Math.max(0, row.sentCount - 1);
   const settled = row.uncertain || row.closedAt || row.replyCount > 0 || row.bounced;
   let dueAt: Date | null = null;
-  if (!settled && row.sentAt && !row.dismissedAt && followUpsSent < MAX_FOLLOW_UPS) {
+  if (!settled && row.threadId && !row.unavailable && row.sentAt && !row.dismissedAt && followUpsSent < MAX_FOLLOW_UPS) {
     const lastOut = Math.max(row.sentAt.getTime(), row.manualOutboundAt?.getTime() ?? 0);
     dueAt = row.postponedUntil ?? new Date(lastOut + intervalDays * 86_400_000);
   }

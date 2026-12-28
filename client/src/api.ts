@@ -174,6 +174,7 @@ export type Conversation = {
   id: number;
   recipientName: string;
   recipientEmail: string;
+  threadId: string | null;
   company: string;
   subject: string;
   status: TrackingStatus;

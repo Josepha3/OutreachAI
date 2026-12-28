@@ -44,7 +44,8 @@ whole mailbox; this app requests only:
 
 - the profile's history id (where to resume from),
 - the list of thread ids that changed since then,
-- headers (From, Message-ID, automatic-reply markers) of threads **it sent**.
+- headers (From, Subject, Message-ID, automatic-reply markers) of threads **it sent**.
+  Subject is read only to tell a delivery delay from a bounce, and is not stored.
 
 Ids of unrelated threads appear briefly in the change list and are discarded.
 Nothing from unrelated mail is stored. From replies it stores only the sender's
@@ -84,7 +85,7 @@ stops duplicate replies whatever the application does.
 | Message in the thread | Treated as |
 |---|---|
 | Has the SENT or DRAFT label, or is from your address | yours, not a reply |
-| From mailer-daemon or postmaster | bounce |
+| From mailer-daemon or postmaster | bounce (a "delay" notice is ignored) |
 | `Auto-Submitted`, auto `Precedence` or `X-Autoreply` headers | automatic answer, not a reply |
 | Anything else | reply |
 
@@ -197,14 +198,14 @@ PostgreSQL 16, no added latency, one run each.
 
 | Conversations | First sync | 10% replied | Full resync | Follow-up check | Gmail requests (first) |
 |---|---|---|---|---|---|
-| 100 | 283 ms | 23 ms | 138 ms | 7 ms | 101 |
-| 500 | 1023 ms | 73 ms | 589 ms | 62 ms | 505 |
-| 1000 | 1903 ms | 141 ms | 1161 ms | 220 ms | 1010 |
+| 100 | 329 ms | 23 ms | 159 ms | 5 ms | 101 |
+| 500 | 1127 ms | 85 ms | 707 ms | 18 ms | 505 |
+| 1000 | 2074 ms | 159 ms | 1340 ms | 45 ms | 1010 |
 
-First sync ran at 350 to 525 threads per second. Every expected reply was found
+First sync ran at 300 to 480 threads per second. Every expected reply was found
 and resyncing added no duplicates. A first sync of 100, 500 and 1,000 needs 1, 5
-and 10 runs. Real Gmail will be far slower (section 3). Your laptop's figures
-will differ.
+and 10 runs. Timings vary from run to run, and real Gmail will be far slower
+(section 3).
 
 ## 8. Troubleshooting
 
@@ -273,6 +274,6 @@ scheduled runs behave identically, and n8n never holds mailbox credentials.
   incremental history sync and database-level duplicate protection.
 - Added human-approved follow-ups with live reply checks before drafting and sending.
 - Secured scheduled n8n workflows with token-authenticated, idempotent internal endpoints.
-- Benchmarked sync on 1,000 synthetic conversations (1.9 s first pass with a mocked Gmail).
+- Benchmarked sync on 1,000 synthetic conversations (about 2 s first pass with a mocked Gmail).
 
 Claim real Gmail reply detection only after section 10 passes.

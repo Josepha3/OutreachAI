@@ -14,6 +14,7 @@ CREATE TABLE conversations (
   subject             TEXT NOT NULL,
   rfc_message_id      TEXT,                -- Message-ID Gmail actually used, for threading follow-ups
   needs_check         BOOLEAN NOT NULL DEFAULT true,
+  change_seq          INTEGER NOT NULL DEFAULT 0, -- bumped with each new flag
   checked_at          TIMESTAMPTZ,
   unavailable         BOOLEAN NOT NULL DEFAULT false, -- thread deleted in Gmail
   manual_outbound_at  TIMESTAMPTZ,         -- the user wrote again from Gmail itself

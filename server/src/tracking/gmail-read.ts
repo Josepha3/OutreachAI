@@ -3,7 +3,7 @@ import type { Fetch } from "../gmail/google.js";
 /** Read-only Gmail calls. With the gmail.metadata scope Google returns headers, never bodies. */
 
 const BASE = "https://gmail.googleapis.com/gmail/v1/users/me";
-export const HEADERS = ["From", "Message-ID", "Auto-Submitted", "Precedence", "X-Autoreply", "X-Autorespond"];
+export const HEADERS = ["From", "Subject", "Message-ID", "Auto-Submitted", "Precedence", "X-Autoreply", "X-Autorespond"];
 
 export type ReadProblem = "rate" | "auth" | "permission" | "missing" | "temporary" | "other";
 

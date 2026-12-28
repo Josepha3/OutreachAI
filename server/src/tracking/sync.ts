@@ -17,12 +17,13 @@ import { getMessage, getProfile, getThread, listHistory, ReadError } from "./gma
 export const THREADS_PER_RUN = 100;
 const MAX_HISTORY_PAGES = 50;
 
-/** Someone answered or the address bounced: a waiting follow-up must not go out. */
+/** They answered, it bounced, or the user already wrote again: a waiting follow-up must not go out. */
 export async function dropFollowUps(db: pg.Pool | pg.PoolClient, conversationId: number): Promise<void> {
   await db.query(
     `UPDATE email_drafts SET status = 'rejected', version = version + 1, updated_at = now()
      WHERE follow_up_of = $1 AND status IN ('draft', 'approved')
-       AND EXISTS (SELECT 1 FROM replies WHERE conversation_id = $1 AND kind IN ('reply', 'bounce'))`,
+       AND (EXISTS (SELECT 1 FROM replies WHERE conversation_id = $1 AND kind IN ('reply', 'bounce'))
+         OR EXISTS (SELECT 1 FROM conversations c WHERE c.id = $1 AND c.manual_outbound_at > email_drafts.created_at))`,
     [conversationId],
   );
 }
@@ -71,6 +72,8 @@ type Target = { id: number; threadId: string; account: string };
 
 /** Fetches one thread and stores what is new. Returns how many new real replies it found. */
 async function checkThread(pool: pg.Pool, fetcher: Fetch, token: string, userId: number, target: Target): Promise<number> {
+  // Note the flag count first: mail arriving while we read must stay flagged.
+  const before = await pool.query<{ seq: number }>("SELECT change_seq AS seq FROM conversations WHERE id = $1", [target.id]);
   const thread = await getThread(fetcher, token, target.threadId);
   return transaction(pool, async (client) => {
     const own = await client.query<{ id: string }>(
@@ -100,9 +103,9 @@ async function checkThread(pool: pg.Pool, fetcher: Fetch, token: string, userId:
       if (inserted.rowCount && incoming.kind === "reply") found += 1;
     }
     await client.query(
-      `UPDATE conversations SET needs_check = false, checked_at = now(), unavailable = false,
+      `UPDATE conversations SET needs_check = (change_seq <> $4), checked_at = now(), unavailable = false,
          rfc_message_id = coalesce($2, rfc_message_id), manual_outbound_at = $3 WHERE id = $1`,
-      [target.id, messageId, manual === null ? null : new Date(manual)],
+      [target.id, messageId, manual === null ? null : new Date(manual), before.rows[0]?.seq ?? 0],
     );
     await dropFollowUps(client, target.id);
     return found;
@@ -171,7 +174,7 @@ async function discover(pool: pg.Pool, fetcher: Fetch, token: string, userId: nu
     pool.query("UPDATE gmail_sync_state SET history_id = $2, account_email = $3 WHERE user_id = $1", [userId, historyId, account]);
   const flag = (threads: string[] | null) =>
     pool.query(
-      `UPDATE conversations SET needs_check = true
+      `UPDATE conversations SET needs_check = true, change_seq = change_seq + 1
        WHERE user_id = $1 AND account_email = $2 AND ($3::text[] IS NULL OR thread_id = ANY($3))`,
       [userId, account, threads],
     );
@@ -220,7 +223,10 @@ export async function syncUser(
   try {
     await adoptSends(pool, userId);
     const access = await tokenFor(pool, config, fetcher, userId);
-    if (!access) return { ...result, status: "off" };
+    if (!access) {
+      result.status = "off";
+      return result;
+    }
     const { email, token } = access;
     const { cursor, account } = claimed.rows[0];
     await discover(pool, fetcher, token, userId, email, account === email ? cursor : null);
@@ -280,7 +286,11 @@ export async function syncUser(
     result.remaining = left.rows[0]!.n;
     if (result.remaining) result.status = "partial";
   } catch (error) {
-    if (!(error instanceof ReadError || error instanceof GoogleError)) throw error;
+    if (!(error instanceof ReadError || error instanceof GoogleError)) {
+      result.status = "failed";
+      result.error = "The sync stopped unexpectedly. Try again.";
+      throw error;
+    }
     await handleReadError(pool, userId, error);
     result.status = result.checked ? "partial" : "failed";
     result.error = error.message;

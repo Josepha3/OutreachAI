@@ -31,7 +31,10 @@ export function classify(message: Message, account: string): Incoming | null {
   if (isOwn(message, account)) return null;
   const { email, name } = sender(message);
   const who = { fromEmail: email || "unknown", fromName: name };
-  if (/^(mailer-daemon|postmaster)@/.test(email)) return { kind: "bounce", ...who };
+  if (/^(mailer-daemon|postmaster)@/.test(email)) {
+    // "Delayed" notices are temporary: Gmail keeps trying.
+    return { kind: /delay/i.test(header(message, "Subject")) ? "auto" : "bounce", ...who };
+  }
   const submitted = header(message, "Auto-Submitted").trim().toLowerCase();
   const automatic =
     (submitted !== "" && submitted !== "no") ||

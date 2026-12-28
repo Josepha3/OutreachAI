@@ -7,8 +7,8 @@ import * as google from "./google.js";
 import { buildRawMessage, recipientProblem } from "./message.js";
 import { blockedReason } from "../tracking/followup.js";
 import { ReadError } from "../tracking/gmail-read.js";
-import { findConversation } from "../tracking/repository.js";
-import { checkNow, dropFollowUps } from "../tracking/sync.js";
+import { type Conversation, findConversation } from "../tracking/repository.js";
+import { checkNow } from "../tracking/sync.js";
 
 /**
  * Lifecycle of one attempt:
@@ -193,7 +193,7 @@ function record(pool: pg.Pool, userId: number, attempt: Send, outcome: google.Se
       await setDraft(client, userId, row.draftId, "sent");
       // A new email restarts the reminder clock.
       await client.query(
-        `UPDATE conversations SET postponed_until = NULL, dismissed_at = NULL, needs_check = true
+        `UPDATE conversations SET postponed_until = NULL, dismissed_at = NULL, needs_check = true, change_seq = change_seq + 1
          WHERE id = (SELECT conversation_id FROM gmail_sends WHERE id = $1)`,
         [row.id],
       );
@@ -220,6 +220,18 @@ export async function sendDraft(
   }
 }
 
+/** Anything that happened since approval that should keep a follow-up from going out. */
+async function stopReason(pool: pg.Pool, attempt: Send, c: Conversation): Promise<string | null> {
+  if (c.replyCount > 0 || c.bounced) return "They replied or the address bounced, so the follow-up was stopped.";
+  const draft = await pool.query<{ createdAt: Date }>(`SELECT created_at AS "createdAt" FROM email_drafts WHERE id = $1`, [
+    attempt.draftId,
+  ]);
+  const since = draft.rows[0]!.createdAt;
+  if (c.closedAt || (c.dismissedAt && c.dismissedAt > since)) return "You closed this conversation, so the follow-up was stopped.";
+  if (c.manualOutboundAt && c.manualOutboundAt > since) return "You already wrote to them again, so the follow-up was stopped.";
+  return null;
+}
+
 async function deliver(
   pool: pg.Pool,
   config: GmailConfig,
@@ -236,9 +248,8 @@ async function deliver(
       // Look once more: a reply may have arrived since the follow-up was approved.
       await checkNow(pool, config, fetcher, userId, attempt.followUpOf);
       const conversation = (await findConversation(pool, userId, attempt.followUpOf))!;
-      if (conversation.replyCount > 0 || conversation.bounced) {
-        throw new Refused("They replied or the address bounced, so the follow-up was stopped.");
-      }
+      const stop = await stopReason(pool, attempt, conversation);
+      if (stop) throw new Refused(stop);
       threadId = conversation.threadId ?? undefined;
       inReplyTo = conversation.rfcMessageId;
     }
@@ -256,8 +267,14 @@ async function deliver(
     const known = error instanceof google.GoogleError || error instanceof ReadError || error instanceof Refused;
     const reason = known ? (error as Error).message : "Could not prepare the email.";
     const failed = await record(pool, userId, attempt, { status: "failed", error: `${reason} Nothing was sent.` });
-    // The draft was locked for sending while the reply was found, so drop it now.
-    if (attempt.followUpOf !== null) await dropFollowUps(pool, attempt.followUpOf);
+    // The draft was locked while the reason was found, so drop it now.
+    if (attempt.followUpOf !== null && error instanceof Refused) {
+      await pool.query(
+        `UPDATE email_drafts SET status = 'rejected', version = version + 1, updated_at = now()
+         WHERE id = $1 AND user_id = $2 AND status = 'approved'`,
+        [attempt.draftId, userId],
+      );
+    }
     if (!known) throw error;
     return failed;
   }

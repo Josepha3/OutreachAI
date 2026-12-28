@@ -218,6 +218,7 @@ export default function TrackingPage({ user, onSignedOut, active, onOpenDrafts }
               <div><dt>Follow-up due</dt><dd>{day(c.dueAt)}{c.dismissedAt && " (dismissed)"}</dd></div>
               <div><dt>Last checked</dt><dd>{c.checkedAt ? new Date(c.checkedAt).toLocaleString() : "never"}</dd></div>
             </dl>
+            {!c.threadId && c.status !== "uncertain" && <p><small>Replies to this email cannot be tracked, so no follow-up is suggested.</small></p>}
             {c.unavailable && <p className="error">Gmail no longer has this thread, so replies cannot be checked.</p>}
             {c.status === "uncertain" && <p className="error">Check your Sent folder, then settle this on the Drafts tab. It is never retried automatically.</p>}
             {c.autoCount > 0 && c.replyCount === 0 && <p><small>Got an automatic answer (such as out of office), which does not count as a reply.</small></p>}

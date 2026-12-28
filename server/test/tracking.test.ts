@@ -243,6 +243,60 @@ describe("reply detection", () => {
   });
 });
 
+describe("late changes", () => {
+  const ready = async () => {
+    const sent = await outreach();
+    await age(8);
+    return { ...sent, draft: await approve((await followUp()).body.draftId) };
+  };
+
+  it("keeps a conversation flagged when mail arrives during a check", async () => {
+    await outreach();
+    await tracking();
+    google.onThreadRead = () => pool.query("UPDATE conversations SET needs_check = true, change_seq = change_seq + 1");
+    await sync().expect(200);
+    expect((await pool.query("SELECT needs_check FROM conversations")).rows[0].needs_check).toBe(true);
+  });
+
+  it("does not treat a delivery delay as a bounce", async () => {
+    const { threadId } = await outreach();
+    google.receive(threadId, "mailer-daemon@googlemail.com", { Subject: "Delivery Status Notification (Delay)" });
+    await sync();
+    expect((await only()).status).toBe("awaiting_reply");
+  });
+
+  it("gives no reminder when replies cannot be tracked", async () => {
+    await outreach();
+    await age(8);
+    await tracking();
+    await pool.query("UPDATE conversations SET unavailable = true");
+    expect(await only()).toMatchObject({ status: "awaiting_reply", dueAt: null });
+  });
+
+  it("is not sent after you wrote to them yourself", async () => {
+    const { threadId, draft } = await ready();
+    await new Promise((done) => setTimeout(done, 20));
+    google.receive(threadId, google.account.email, {}, ["SENT"]);
+    expect((await send(draft).expect(200)).body.send).toMatchObject({ status: "failed", error: expect.stringMatching(/wrote to them/) });
+    expect(google.sends).toHaveLength(1);
+    expect((await draftById(draft.id)).status).toBe("rejected");
+  });
+
+  it("is not sent if the conversation is closed during the last check", async () => {
+    const { draft } = await ready();
+    google.onThreadRead = () => pool.query("UPDATE conversations SET closed_at = now()");
+    expect((await send(draft).expect(200)).body.send).toMatchObject({ status: "failed", error: expect.stringMatching(/closed/) });
+    expect(google.sends).toHaveLength(1);
+  });
+
+  it("does not record a sync that is off as successful", async () => {
+    await outreach();
+    await pool.query("UPDATE gmail_connections SET can_track = false");
+    await sync().expect(403);
+    expect((await tracking()).sync).toMatchObject({ lastSyncAt: null, status: null });
+  });
+});
+
 describe("isolation", () => {
   it("never shows or changes another user's conversations", async () => {
     const { threadId, email } = await outreach();
@@ -411,7 +465,7 @@ describe("follow-ups", () => {
 
   it("decides one status by fixed priority", () => {
     const base = {
-      uncertain: false, closedAt: null, replyCount: 0, bounced: false, followUpDraftId: null, sentCount: 1,
+      uncertain: false, threadId: "t", unavailable: false, closedAt: null, replyCount: 0, bounced: false, followUpDraftId: null, sentCount: 1,
       sentAt: new Date(0), manualOutboundAt: null, dismissedAt: null, postponedUntil: null,
     } as never as Parameters<typeof derive>[0];
     const status = (extra: object) => derive({ ...base, ...extra }, 7).status;
