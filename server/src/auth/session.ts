@@ -2,7 +2,9 @@ import type { CookieOptions, Request, RequestHandler, Response } from "express";
 import type pg from "pg";
 import { createSession, deleteSession, findSessionUser, SESSION_MS } from "./repository.js";
 
-const COOKIE = "outreach_session";
+// Cookies ignore ports, so the demo needs its own name or it would sign the real app out.
+export const cookieName = (env: NodeJS.ProcessEnv = process.env) => (env.DEMO_MODE === "1" ? "outreach_demo_session" : "outreach_session");
+const COOKIE = cookieName();
 
 const cookieOptions = (): CookieOptions => ({
   httpOnly: true, // page scripts cannot read it

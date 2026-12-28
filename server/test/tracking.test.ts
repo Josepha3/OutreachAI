@@ -524,3 +524,16 @@ describe("automation endpoints", () => {
     expect((await sync().expect(200)).body.newReplies).toBe(1);
   });
 });
+
+describe("a thread Gmail cannot return", () => {
+  it("is not counted as checked, so it stays out of reply rates", async () => {
+    await outreach();
+    google.failThreadAfter = { count: 0, status: 400 };
+    expect((await sync().expect(200)).body.status).toBe("partial");
+    const summary = (await alice.get("/api/analytics").expect(200)).body.summary;
+    expect(summary).toMatchObject({ contacted: 1, tracked: 0 });
+    google.failThreadAfter = null;
+    await sync().expect(200);
+    expect((await alice.get("/api/analytics").expect(200)).body.summary.tracked).toBe(1);
+  });
+});

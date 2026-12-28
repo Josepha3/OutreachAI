@@ -69,7 +69,7 @@ npm run db:seed           # optional: a few fictional contacts
 npm run dev               # http://localhost:5173
 ```
 
-Demo without Docker for the app: `npm run demo` (reset with `npm run demo:reset`). Upgrading from Phase 1: `npm run db:setup`, register, then `npm run db:claim -- you@example.com`.
+After pulling an update, run `npm run db:setup` (the Docker app does this itself). Demo without Docker for the app: `npm run demo` (reset with `npm run demo:reset`). Upgrading from Phase 1: `npm run db:setup`, register, then `npm run db:claim -- you@example.com`.
 
 ## Local AI (Ollama)
 

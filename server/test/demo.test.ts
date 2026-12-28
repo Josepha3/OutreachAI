@@ -4,6 +4,7 @@ import { join } from "node:path";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
+import { cookieName } from "../src/auth/session.js";
 import { migrate } from "../src/db/migrate.js";
 import { sampleChat, sampleEmbedder } from "../src/demo/ai.js";
 import { demoDatabaseUrl, demoGmailConfig } from "../src/demo/config.js";
@@ -42,6 +43,10 @@ async function conversation(userId: number) {
 }
 
 describe("demo safety", () => {
+  it("uses its own session cookie, so it does not sign the real app out", () => {
+    expect(cookieName({ DEMO_MODE: "1" })).not.toBe(cookieName({}));
+  });
+
   it("only allows reserved, undeliverable addresses", () => {
     expect(recipientProblem("a@acme.example", true)).toBeNull();
     expect(recipientProblem("a@gmail.com", true)).not.toBeNull();

@@ -44,7 +44,7 @@ WITH bounds AS (
 ),
 sends AS MATERIALIZED (
   SELECT conversation_id, status, sent_at, created_at,
-         row_number() OVER (PARTITION BY conversation_id, status ORDER BY sent_at, id) AS nth
+         row_number() OVER (PARTITION BY coalesce(conversation_id, -id), status ORDER BY sent_at, id) AS nth
   FROM gmail_sends WHERE user_id = $1 AND status <> 'failed'
 ),
 reply AS (

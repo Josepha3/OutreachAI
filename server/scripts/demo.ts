@@ -5,6 +5,7 @@
 import pg from "pg";
 import { demoDatabaseUrl, demoUser } from "../src/demo/config.js";
 import { isSeeded, seedDemo } from "../src/demo/seed.js";
+import { migrate } from "../src/db/migrate.js";
 import { createPool } from "../src/db/pool.js";
 
 const url = demoDatabaseUrl();
@@ -27,6 +28,7 @@ await ensureDatabase();
 const pool = createPool(url);
 try {
   if (process.argv.includes("--if-empty") && (await isSeeded(pool))) {
+    await migrate(pool); // an update may have added migrations since the data was made
     console.log("Demo data is already there. Reset it with: npm run demo:reset");
   } else {
     await seedDemo(pool);

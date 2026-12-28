@@ -1,5 +1,6 @@
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { getAnalytics } from "../src/analytics/query.js";
 import { createApp } from "../src/app.js";
 import { migrate } from "../src/db/migrate.js";
 import { listConversations } from "../src/tracking/repository.js";
@@ -121,6 +122,19 @@ describe("analytics", () => {
     expect(week.activity.map((a: { date: string; emails: number }) => `${a.date}:${a.emails}`)).toEqual([
       "2026-03-08:0", "2026-03-09:1", "2026-03-10:0", "2026-03-11:1", "2026-03-12:0",
     ]);
+  });
+
+  it("does not call a send a follow-up before it has been placed in a conversation", async () => {
+    for (const id of ["a", "b"]) {
+      await pool.query(
+        `INSERT INTO gmail_sends (user_id, sender_email, recipient_name, recipient_email, subject, body, message_id, status, sent_at)
+         VALUES (1, 'me@x.dev', 'P', 'p@acme-mail.dev', 's', 'b', $1, 'sent', now())`,
+        [`<loose-${id}@x.dev>`],
+      );
+    }
+    // Directly, because the route adopts such sends first: one can still finish in between.
+    const { summary } = await getAnalytics(pool, 1, { from: null, to: null, timeZone: "UTC" });
+    expect(summary).toMatchObject({ emailsSent: 2, followUpsSent: 0 });
   });
 
   it("groups long ranges by week and month", async () => {

@@ -13,5 +13,8 @@
 ### Changed
 - Dashboard query runs with PostgreSQL JIT off (about 60–70% faster on synthetic data).
 
+### Fixed
+- Review findings listed in docs/SECURITY.md (includes migration 008: run `npm run db:setup`).
+
 ## Earlier phases
 1 contacts · 2 accounts and security · 3 CSV import · 4 resume analysis · 5 ranking · 6 drafts and simulated mailbox · 7 Gmail sending · 8 reply tracking, follow-ups, n8n.

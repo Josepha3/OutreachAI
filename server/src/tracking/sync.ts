@@ -251,7 +251,7 @@ export async function syncUser(
     const due = await pool.query<Target>(
       `SELECT id, thread_id AS "threadId", account_email AS account FROM conversations
        WHERE user_id = $1 AND account_email = $2 AND thread_id IS NOT NULL AND needs_check AND NOT unavailable
-       ORDER BY checked_at NULLS FIRST, id LIMIT $3`,
+       ORDER BY greatest(checked_at, failed_at) NULLS FIRST, id LIMIT $3`,
       [userId, email, limit],
     );
     for (const target of due.rows) {
@@ -270,7 +270,7 @@ export async function syncUser(
           await pool.query("UPDATE conversations SET unavailable = true, needs_check = false WHERE id = $1", [target.id]);
         } else if (error.problem === "other") {
           // One odd thread must not block the rest.
-          await pool.query("UPDATE conversations SET checked_at = now() WHERE id = $1", [target.id]);
+          await pool.query("UPDATE conversations SET failed_at = now() WHERE id = $1", [target.id]);
           result.status = "partial";
           result.error = error.message;
         } else {
