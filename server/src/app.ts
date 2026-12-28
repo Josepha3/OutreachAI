@@ -3,6 +3,7 @@ import express, { type ErrorRequestHandler } from "express";
 import { rateLimit } from "express-rate-limit";
 import helmet from "helmet";
 import type pg from "pg";
+import { analyticsRoutes } from "./analytics/routes.js";
 import { createOllamaEmbedder, type Embedder } from "./ai/embed.js";
 import { createOllamaChat, ollamaConfig, type Chat } from "./ai/ollama.js";
 import { authRoutes } from "./auth/routes.js";
@@ -60,6 +61,7 @@ export function createApp(
   const busy = { generating: false };
   app.use("/api/drafts", requireAuth(pool), draftRoutes(pool, chat, busy));
   app.use("/api/tracking", requireAuth(pool), trackingRoutes(pool, chat, gmail, busy));
+  app.use("/api/analytics", requireAuth(pool), analyticsRoutes(pool));
   // Not under /api, so the web server never forwards browsers to it.
   app.use("/internal/automation", automationRoutes(pool, gmail, automationToken));
   app.use((_req, res) => {

@@ -213,3 +213,30 @@ export const conversationAction = (userId: number, id: number, action: Conversat
   request<unknown>(`/api/tracking/${id}/action`, "POST", { action, days }, userId);
 export const draftFollowUp = (userId: number, id: number) =>
   request<{ draftId: number; skipped?: boolean }>(`/api/tracking/${id}/follow-up`, "POST", undefined, userId);
+
+export type Analytics = {
+  summary: {
+    totalContacts: number;
+    contacted: number;
+    tracked: number;
+    replied: number;
+    bounced: number;
+    followedUp: number;
+    repliedAfterFollowUp: number;
+    emailsSent: number;
+    followUpsSent: number;
+    repliesReceived: number;
+    awaitingReply: number;
+    uncertain: number;
+    simulated: number;
+  };
+  bucket: "day" | "week" | "month";
+  activity: { date: string; emails: number; followUps: number; replies: number }[];
+  statuses: { status: TrackingStatus; count: number }[];
+  funnel: { contacts: number; drafted: number; emailed: number; replied: number };
+  stages: { followUps: number; conversations: number; replied: number }[];
+  companies: { company: string; tracked: number; replied: number }[];
+};
+
+export const getAnalytics = (userId: number, range: { from?: string; to?: string; tz: string }, signal?: AbortSignal) =>
+  request<Analytics>(`/api/analytics?${new URLSearchParams(range as Record<string, string>)}`, "GET", undefined, userId, signal);

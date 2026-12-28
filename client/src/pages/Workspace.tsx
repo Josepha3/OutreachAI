@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { ApiError, logout, type User } from "../api";
 import { drafts, unsavedEmails, unsavedPicks } from "../drafts";
 import ContactsPage from "./ContactsPage";
@@ -7,7 +7,17 @@ import RankingPage from "./RankingPage";
 import ResumePage from "./ResumePage";
 import TrackingPage from "./TrackingPage";
 
-const views = { contacts: "Contacts", resume: "Resume", ranking: "Ranking", drafts: "Drafts", tracking: "Tracking" } as const;
+// The charting library is large, so it loads only when needed.
+const DashboardPage = lazy(() => import("./DashboardPage"));
+
+const views = {
+  dashboard: { name: "Dashboard", about: "How your outreach is going." },
+  contacts: { name: "Contacts", about: "The people you may write to." },
+  resume: { name: "Resume", about: "The facts your emails are allowed to use." },
+  ranking: { name: "Ranking", about: "Who is worth writing to first, and why." },
+  drafts: { name: "Drafts", about: "Write, review, approve and send." },
+  tracking: { name: "Tracking", about: "Replies and follow-ups." },
+} as const;
 type View = keyof typeof views;
 
 type Props = { user: User; onSignedOut: () => void };
@@ -24,10 +34,13 @@ const gmailResult = () => gmailMessages[new URLSearchParams(window.location.sear
 
 export default function Workspace({ user, onSignedOut }: Props) {
   const [gmailNotice] = useState(gmailResult);
-  const [view, setView] = useState<View>(gmailNotice ? "drafts" : "contacts");
+  const [view, setView] = useState<View>(gmailNotice ? "drafts" : "dashboard");
   useEffect(() => {
     if (window.location.search.includes("gmail=")) window.history.replaceState(null, "", window.location.pathname);
   }, []);
+  useEffect(() => {
+    document.title = `${views[view].name} · OutreachAI`;
+  }, [view]);
   const [error, setError] = useState("");
   // Bumped when contacts or the resume change, so ranking can say its results are out of date.
   const [dataVersion, setDataVersion] = useState(0);
@@ -48,40 +61,52 @@ export default function Workspace({ user, onSignedOut }: Props) {
   }
 
   return (
-    <main>
-      <header className="bar">
-        <div>
-          <h1>OutreachAI</h1>
-          <p>Signed in as {user.email}</p>
+    <div className="shell">
+      <a className="skip" href="#content">Skip to content</a>
+      <header className="sidebar">
+        <p className="brand">OutreachAI</p>
+        <nav aria-label="Sections">
+          {(Object.keys(views) as View[]).map((key) => (
+            <button key={key} aria-current={view === key ? "page" : undefined} onClick={() => { setView(key); window.scrollTo(0, 0); }}>
+              {views[key].name}
+            </button>
+          ))}
+        </nav>
+        <div className="account">
+          <small>{user.email}</small>
+          <button className="link" onClick={signOut}>Log out</button>
         </div>
-        <button className="link" onClick={signOut}>Log out</button>
       </header>
-      {error && <p className="error" role="alert">{error}</p>}
 
-      <nav className="tabs" aria-label="Sections">
-        {(Object.keys(views) as View[]).map((key) => (
-          <button key={key} aria-current={view === key ? "page" : undefined} onClick={() => setView(key)}>
-            {views[key]}
-          </button>
-        ))}
-      </nav>
+      <main id="content">
+        <div>
+          <h1>{views[view].name}</h1>
+          <p className="hint">{views[view].about}</p>
+        </div>
+        {error && <p className="error" role="alert">{error}</p>}
 
-      {/* All stay mounted, so switching tabs never loses an unsaved draft. */}
-      <div className="stack" hidden={view !== "contacts"}>
-        <ContactsPage user={user} onSignedOut={onSignedOut} onChanged={dataChanged} />
-      </div>
-      <div className="stack" hidden={view !== "resume"}>
-        <ResumePage user={user} onSignedOut={onSignedOut} onChanged={dataChanged} />
-      </div>
-      <div className="stack" hidden={view !== "ranking"}>
-        <RankingPage user={user} onSignedOut={onSignedOut} dataVersion={dataVersion} />
-      </div>
-      <div className="stack" hidden={view !== "drafts"}>
-        <DraftsPage user={user} onSignedOut={onSignedOut} active={view === "drafts"} gmailNotice={gmailNotice} />
-      </div>
-      <div className="stack" hidden={view !== "tracking"}>
-        <TrackingPage user={user} onSignedOut={onSignedOut} active={view === "tracking"} onOpenDrafts={() => setView("drafts")} />
-      </div>
-    </main>
+        {/* All stay mounted, so switching tabs never loses an unsaved draft. */}
+        <div className="stack" hidden={view !== "dashboard"}>
+          <Suspense fallback={<p role="status">Loading your dashboard…</p>}>
+            <DashboardPage user={user} onSignedOut={onSignedOut} active={view === "dashboard"} onNavigate={setView} />
+          </Suspense>
+        </div>
+        <div className="stack" hidden={view !== "contacts"}>
+          <ContactsPage user={user} onSignedOut={onSignedOut} onChanged={dataChanged} />
+        </div>
+        <div className="stack" hidden={view !== "resume"}>
+          <ResumePage user={user} onSignedOut={onSignedOut} onChanged={dataChanged} />
+        </div>
+        <div className="stack" hidden={view !== "ranking"}>
+          <RankingPage user={user} onSignedOut={onSignedOut} dataVersion={dataVersion} />
+        </div>
+        <div className="stack" hidden={view !== "drafts"}>
+          <DraftsPage user={user} onSignedOut={onSignedOut} active={view === "drafts"} gmailNotice={gmailNotice} />
+        </div>
+        <div className="stack" hidden={view !== "tracking"}>
+          <TrackingPage user={user} onSignedOut={onSignedOut} active={view === "tracking"} onOpenDrafts={() => setView("drafts")} />
+        </div>
+      </main>
+    </div>
   );
 }

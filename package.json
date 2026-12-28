@@ -19,7 +19,8 @@
     "ai:check": "npm run ai:check -w server",
     "rank:bench": "npm run rank:bench -w server --",
     "draft:bench": "npm run draft:bench -w server --",
-    "sync:bench": "npm run sync:bench -w server --"
+    "sync:bench": "npm run sync:bench -w server --",
+    "analytics:bench": "npm run analytics:bench -w server --"
   },
   "devDependencies": {
     "concurrently": "^10.1.0"
