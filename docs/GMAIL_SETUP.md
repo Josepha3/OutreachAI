@@ -14,7 +14,8 @@ one differs, look for the nearest match.
 3. Open **Google Auth Platform** (search for it) and click **Get started**.
    App name `OutreachAI local`, your email for support and contact, audience **External**.
 4. **Data Access > Add or remove scopes**. Add `openid`,
-   `.../auth/userinfo.email` and `.../auth/gmail.send`. Add nothing else. Save.
+   `.../auth/userinfo.email` and `.../auth/gmail.send`. For optional reply tracking
+   also add `.../auth/gmail.metadata` (see [PHASE8.md](PHASE8.md)). Save.
 5. **Audience**: leave the publishing status as **Testing**. Under **Test users**,
    add the Gmail address you will send from.
 6. **Clients > Create client**. Type **Web application**. Under **Authorized
@@ -56,7 +57,8 @@ Set all three or none. Keep the key: if it changes, you must reconnect Gmail.
 homepage and privacy policy on a domain you own, verified in Search Console, a
 demo video of the consent flow, and a justification for the scope. It does not
 need the paid security assessment that applies to restricted scopes, such as
-reading mail (relevant to Phase 8).
+reading mail. Reply tracking uses the restricted `gmail.metadata` scope; see
+[PHASE8.md](PHASE8.md) before offering it to anyone else.
 
 Google's audience documentation also describes a personal mode, limited to the
 account that created the app, without the 7-day expiry, that cannot be changed
@@ -79,7 +81,7 @@ contact and select it on the Ranking tab. Use `http://localhost:5173`, not
 `127.0.0.1`.
 
 - [ ] Drafts > **Connect Gmail**. Choose your test user. The unverified-app warning is expected.
-- [ ] The consent screen offers only your email address and sending mail.
+- [ ] The first consent screen offers only your email address and sending mail.
 - [ ] The app shows "Connected as" with the right address.
 - [ ] Generate, read and **Approve** a draft to your test recipient.
 - [ ] **Send with Gmail…** shows the correct From, To, Subject and Message.

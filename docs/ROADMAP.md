@@ -10,8 +10,8 @@ Each phase ends with working, tested software and one commit or more.
 | 4 | Resume (done) | Upload a PDF, review extracted skills | File uploads, LLM structured output |
 | 5 | Ranking (done) | Describe a goal, get contacts ranked with reasons | Scoring, embeddings, evaluation |
 | 6 | Drafts and demo mode (done) | Generate, edit, approve; "send" to a fake mailbox | State machines, prompt injection |
-| 7 | Gmail (built, verify locally) | Send approved mail for real | OAuth, token encryption, idempotency, retries |
-| 8 | Replies and follow-ups | Detect replies, get reminders (n8n) | Scheduling, webhooks |
+| 7 | Gmail (done) | Send approved mail for real | OAuth, token encryption, idempotency, retries |
+| 8 | Replies and follow-ups (built, verify locally; see `PHASE8.md`) | Detect replies, get reminders (n8n) | Scheduling, webhooks |
 | 9 | Dashboard | Charts of campaign results (Recharts) | SQL aggregation |
 | 10 | Release | One-command Docker start, browser tests, demo script | Containers, CI/CD |
 
@@ -27,10 +27,10 @@ outreachai/
     pages/               login and one page per tab
     components/          (later)
   server/src/
-    auth/ contacts/ import/ resume/ ranking/ drafts/ gmail/ ai/   one folder per feature
+    auth/ contacts/ import/ resume/ ranking/ drafts/ gmail/ tracking/ ai/   one folder per feature
     db/                  migrations, pool, seed
   server/test/
-  n8n/                   exported workflows (later)
+  n8n/                   importable scheduled workflows
   samples/               test CSV with errors; fictional resume (later)
   docs/
   .github/workflows/     CI
@@ -69,9 +69,9 @@ and n8n in Phase 8.
   `qwen2.5:7b` (about 4.7 GB). GPU use needs Ollama on Windows; verify with
   `ollama ps`. The NPU is not used. On 8 GB machines use a smaller model.
 - **Gmail (Phase 7).** Needs a Google Cloud project; see `GMAIL_SETUP.md`.
-  Only the sensitive `gmail.send` scope is used. While the OAuth app is in
-  "Testing", refresh tokens expire after 7 days. Reading replies (Phase 8) needs
-  a restricted scope. Do not add a billing account. Demo mode needs none of this.
+  Sending uses the sensitive `gmail.send` scope. While the OAuth app is in
+  "Testing", refresh tokens expire after 7 days. Reply tracking adds the
+  optional restricted `gmail.metadata` scope. Do not add a billing account. Demo mode needs none of this.
 - **n8n.** The self-hosted Community edition is free for personal use. It is
   source-available, not open source. It will never be able to send email on its own.
 - **GitHub Actions.** A private repository on GitHub Free has a monthly included

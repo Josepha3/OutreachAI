@@ -1,8 +1,8 @@
 # OutreachAI
 
-A web app for managing professional outreach: private contacts, AI resume analysis, contact ranking and AI-drafted email that you approve, then send through Gmail or a simulated mailbox.
+A web app for managing professional outreach: private contacts, AI resume analysis, contact ranking and AI-drafted email that you approve, then send through Gmail or a simulated mailbox, then track replies and draft follow-ups.
 
-**Status:** Phase 7 of 10 (Gmail sending). See [docs/ROADMAP.md](docs/ROADMAP.md).
+**Status:** Phase 8 of 10 (reply tracking and follow-ups; verify with your Gmail). See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 > Local use only. There is no HTTPS setup yet, so the API listens on 127.0.0.1.
 
@@ -231,7 +231,7 @@ not be kept.
 
 ### Safeguards
 
-- Scopes: `openid email gmail.send`. No mail can be read.
+- Scopes: `openid email gmail.send`, plus the optional, header-only `gmail.metadata` for reply tracking. Message text cannot be read.
 - Sign-in uses a single-use, 10-minute state tied to your login session and a cookie, plus PKCE.
 - Tokens are AES-256-GCM encrypted with a key from `.env`, bound to the owning user, and never sent to the browser or logged.
 - The server checks approval, version, sender and recipient again at send time.
@@ -253,6 +253,13 @@ compromised computer. Email history is not encrypted.
 | `gmail_oauth_states` | consent in progress, hashed |
 | `gmail_sends` | every attempt: snapshot, status, Gmail ids, error |
 | `email_drafts` | gains the locked `sending` status |
+
+## Reply tracking and follow-ups
+
+Optional. The **Tracking** tab shows who replied and who is due a follow-up.
+Follow-ups are drafted by your local model and sent only after you approve them.
+An n8n profile can run syncs on a schedule. Permissions, setup, statuses,
+benchmark and the manual checklist are in [docs/PHASE8.md](docs/PHASE8.md).
 
 ## Architecture
 
@@ -287,6 +294,10 @@ Inside the server, each feature has its own folder:
 | `gmail/connection.ts`, `gmail/crypto.ts` | OAuth and encrypted tokens |
 | `gmail/sending.ts` | Send lifecycle, limits, recovery |
 | `gmail/message.ts`, `gmail/routes.ts`, `gmail/config.ts` | Message format, API, settings |
+| `tracking/gmail-read.ts`, `tracking/classify.ts` | Header-only Gmail reads; reply, automatic or bounce |
+| `tracking/sync.ts` | Incremental, resumable sync |
+| `tracking/repository.ts`, `tracking/routes.ts` | Status rules and API |
+| `tracking/followup.ts`, `tracking/automation.ts` | Follow-up drafts; token-protected jobs for n8n |
 | `csrf.ts` | Cross-site request protection |
 | `db/migrations/` | Versioned schema changes |
 
