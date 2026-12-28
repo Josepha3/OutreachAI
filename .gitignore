@@ -13,3 +13,11 @@ client_secret*.json
 !.env.example
 test-results/
 playwright-report/
+
+# Database backups hold contact data and encrypted tokens. (Migrations are .sql too, so no blanket rule.)
+backup*.sql
+*backup*.sql
+*.sql.gz
+*.dump
+*.bak
+backups/

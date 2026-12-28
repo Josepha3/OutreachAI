@@ -1,6 +1,12 @@
 # Changelog
 
-## 1.0.0 (unreleased)
+## Unreleased
+
+### Changed
+- Documentation: personal study notes removed, benchmark methods and limits labelled, release status corrected.
+- Database backup files are ignored by Git.
+
+## 1.0.0 - 2026-12-27
 
 ### Added
 - Analytics dashboard with defined metrics, date filters and table views; `GET /api/analytics`; analytics benchmark.

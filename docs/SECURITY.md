@@ -15,7 +15,7 @@ Scope: a single-user-per-account app run on your own computer. This is a self-re
 | Uploads | Size and row limits; PDFs parsed in a separate process with no secrets, time and memory caps |
 | Prompt injection | The model has no tools; recipient addresses and incoming mail are never given to it; output is validated and needs approval. Reduced, not eliminated |
 | Scheduled jobs | Token of 32+ characters, off by default; cannot send email |
-| Secrets and history | `.env` ignored and excluded from images. A pattern scan of Git history found no keys, tokens or private keys, so no rotation is needed. Commit author metadata contains the author's email |
+| Secrets and history | `.env` and database backups ignored; `.env` excluded from images. A scan (`detect-secrets` and custom patterns) of all branches, tags, pull request refs and CI logs on 2026-12-27 found no real keys or tokens. Commit metadata contains the author's email |
 | Dependencies | `npm audit`: 0 known vulnerabilities at review time; checked in CI |
 | Docker | Non-root, allow-list build context, ports on 127.0.0.1 only |
 | Demo mode | Separate database, no network to Google, only reserved addresses |

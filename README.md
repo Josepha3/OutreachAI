@@ -110,14 +110,15 @@ Tests use a separate database (which they erase), a fake Google and no model. CI
 
 ## Measured results
 
-| What | Result | Data |
+| What | Result | How it was measured |
 |---|---|---|
-| Dashboard query, 10,000 conversations | 224 → 71 ms median | Synthetic, 2 vCPU cloud machine |
-| Dashboard query, 100,000 conversations | 3.0 → 0.94 s median | Same, last-90-days range |
-| Six-email draft batch | 80.9 → 27.4 s | Small run, developer laptop |
-| Sync of 1,000 conversations | about 2 s | Synthetic, fake Gmail |
+| Dashboard query, 10,000 conversations | 224 → 71 ms median | Reproducible: synthetic data, 2 vCPU cloud machine, last-90-days range |
+| Dashboard query, 100,000 conversations | 3.0 → 0.94 s median | Same |
+| Sync of 1,000 conversations | about 2 s | Reproducible: synthetic data, fake Gmail, one run |
+| Six-email draft batch | 80.9 → 27.4 s | Developer-reported: small run on a laptop, raw output not saved |
+| Drafts passing validation | 50% → 100% | Developer-reported: small set; not a measure of quality or accuracy |
 
-Method and limits: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+None is from production use. Methods and limitations: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
 ## Security
 

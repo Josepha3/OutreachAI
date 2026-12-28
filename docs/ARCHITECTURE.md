@@ -222,7 +222,7 @@ npm run draft:bench                 # 6 fictional emails, your real model
 npm run draft:bench -- --count 12
 ```
 
-**Real model speed and writing quality for drafting are not yet measured.**
+The developer reported batch timing and validation results from their laptop; see [BENCHMARKS.md](BENCHMARKS.md) for what they do and do not show. **Writing quality has not been measured.**
 
 ## Real sending with Gmail
 

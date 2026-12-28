@@ -1,6 +1,12 @@
 # Benchmarks
 
-All figures come from **synthetic data or small controlled tests**. They describe this code on the stated hardware, not production usage.
+None of these figures is from production use. They fall into three kinds:
+
+| Kind | Meaning | Figures |
+|---|---|---|
+| Reproducible, synthetic | A script in this repository generates the data and measures it. Your numbers will differ with hardware | Dashboard analytics, sync, ranking |
+| Developer-reported | Measured by the developer on their own laptop. The raw output was not saved in this repository | Drafting batch time, draft validation success |
+| Not measured | No figure is claimed | Writing quality, ranking with a real model, real Gmail speed |
 
 ## Dashboard analytics (Phase 9)
 
@@ -44,12 +50,24 @@ Median query time fell by about 62–69% at 10,000 and 100,000.
 - Time grows roughly linearly with a user's history. A single user with 100,000 conversations is far beyond what personal Gmail sending limits allow; if it mattered, the next step would be precomputed daily summaries.
 - Sorting spills to disk at 100,000 with the default `work_mem`.
 
-## Earlier phases
+## Reply sync (synthetic, Phase 8)
 
-| What | Result | Kind of test |
+About 2 s (2,074 ms) for the first sync of 1,000 conversations. `npm run sync:bench` against an in-memory fake Gmail, one run per size, Node 26.15.1, Linux, 2 vCPU Xeon 2.60 GHz, 8 GB, PostgreSQL 16, no added network latency. Full table: [PHASE8.md](PHASE8.md), section 7.
+
+**Limitations:** measures only this app's database and parsing work. Real Gmail will be far slower.
+
+## Local drafting (developer-reported)
+
+| What | Before | After |
 |---|---|---|
-| Six-email draft batch | 80.9 s → 27.4 s (about 66% less) | Small run on the developer's laptop, local model |
-| Draft validation success | 50% → 100% | Small controlled set; not a general accuracy figure |
-| Sync of 1,000 conversations | about 2 s | Synthetic data with an in-memory Gmail; excludes Google's latency |
+| Time for a batch of six emails | 80.9 s | 27.4 s (about 66% less) |
+| Drafts passing the app's validation | 50% | 100% |
+
+**Methodology:** run by the developer on their laptop (32 GB RAM, Intel Arc 140V; GPU use during these runs was not recorded) with a local model through Ollama, on a small controlled set. `npm run draft:bench` is the tool for this kind of measurement: it drafts for fictional recipients and prints the batch time and how many drafts passed.
+
+**Limitations:**
+- The raw output, the number of repeat runs, warm-up conditions and the exact "before" version were not recorded here, so these results cannot be checked or reproduced exactly.
+- Six emails is a very small sample. Timings depend heavily on the model, hardware and whether the model was already loaded.
+- "Passing validation" means the pattern checks accepted the draft. It does not measure writing quality or factual accuracy, and 100% on a small set is not a general success rate.
 
 External model cost is $0 because the models run locally.

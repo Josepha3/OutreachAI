@@ -10,7 +10,7 @@ Added demo mode ([DEMO.md](DEMO.md)), a redesigned layout, browser tests, Docker
 
 ## Not verified: check on your computer
 
-Automated tests use a fake Google and no model. Mark each after trying it.
+Automated tests use a fake Google and no model. Version 1.0.0 was tagged without results for these checks being recorded here. Mark each after trying it.
 
 - [ ] `docker compose --profile app up -d --build --wait` under WSL2, and data survives `down` then `up`
 - [ ] Your existing database upgrades cleanly (back it up first)
@@ -20,4 +20,4 @@ Automated tests use a fake Google and no model. Mark each after trying it.
 - [ ] An n8n run, if you use it
 - [ ] Dashboard and other pages look right in your browser
 
-The phase is complete once these pass.
+Treat these features as unverified on real services until the boxes are ticked.

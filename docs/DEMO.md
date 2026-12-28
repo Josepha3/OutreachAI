@@ -1,6 +1,6 @@
 # Demo walkthrough (about five minutes)
 
-Start: `docker compose --profile demo up -d --build --wait`, then http://localhost:8080. Without Docker for the app: `npm run demo`, then http://localhost:5173.
+Start: `docker compose --profile demo up -d --build --wait`, then http://localhost:8080. Without Docker for the app (needs Node 26, `.env`, `npm ci` and `docker compose up -d --wait`): `npm run demo`, then http://localhost:5173.
 
 Everything is simulated: fictional people on `.example` addresses, a pretend Gmail inside the server, and template text in place of the AI model (the banner says so). Demo data lives in its own database, and real addresses are refused.
 

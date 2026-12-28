@@ -11,10 +11,10 @@
 | Logs | `docker compose --profile app logs -f app` |
 | Stop, keeping data | `docker compose --profile app down` |
 | Update | `git pull`, then the start command again (migrations run on start) |
-| Back up | `docker compose exec -T db pg_dump -U outreach outreachai > backup.sql` |
+| Back up | `docker compose exec -T db pg_dump -U outreach outreachai > ~/outreachai-backup.sql` |
 | Erase everything | `docker compose --profile app down -v` |
 
-The backup holds contact data and encrypted tokens: keep it private. Keep `TOKEN_ENCRYPTION_KEY` too, or Gmail must be reconnected.
+The backup holds contact data and encrypted tokens: keep it private and outside the project folder. Keep `TOKEN_ENCRYPTION_KEY` too, or Gmail must be reconnected.
 
 Do not run `npm run dev` and the app container together: both use ports 4000 and 5173. A database already used for development keeps working.
 

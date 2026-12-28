@@ -254,26 +254,4 @@ Use only addresses you control.
       `docker compose exec db psql -U outreach -d outreachai -c "SELECT job, status, summary FROM workflow_runs"`
 - [ ] `git status` shows no `.env` or credential file.
 
-## Interview questions
-
-**How do you detect replies without reading mail?** The send returns a thread id;
-headers and labels in that thread are enough to tell who wrote each message.
-
-**Why history ids instead of polling every thread?** One cheap request says what
-changed. Ids expire, so there is a full-check fallback.
-
-**What makes sync safe to interrupt or run twice?** A lease, stored work flags
-and a unique constraint on the message id.
-
-**Why does n8n not hold the logic?** Rules stay in one tested place, manual and
-scheduled runs behave identically, and n8n never holds mailbox credentials.
-
-### Resume bullets
-
-- Built Gmail reply tracking with the header-only `gmail.metadata` scope,
-  incremental history sync and database-level duplicate protection.
-- Added human-approved follow-ups with live reply checks before drafting and sending.
-- Secured scheduled n8n workflows with token-authenticated, idempotent internal endpoints.
-- Benchmarked sync on 1,000 synthetic conversations (about 2 s first pass with a mocked Gmail).
-
 Claim real Gmail reply detection only after section 10 passes.
