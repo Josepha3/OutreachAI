@@ -214,6 +214,11 @@ export const conversationAction = (userId: number, id: number, action: Conversat
 export const draftFollowUp = (userId: number, id: number) =>
   request<{ draftId: number; skipped?: boolean }>(`/api/tracking/${id}/follow-up`, "POST", undefined, userId);
 
+export type AppConfig = { demo: boolean; sampleAi: boolean };
+export const getConfig = () => request<AppConfig>("/api/config");
+export const simulateReply = (userId: number, conversationId: number) =>
+  request<void>("/api/demo/reply", "POST", { conversationId }, userId);
+
 export type Analytics = {
   summary: {
     totalContacts: number;

@@ -11,3 +11,5 @@ dist/
 client_secret*.json
 .env.*
 !.env.example
+test-results/
+playwright-report/

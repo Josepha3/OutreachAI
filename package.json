@@ -20,9 +20,14 @@
     "rank:bench": "npm run rank:bench -w server --",
     "draft:bench": "npm run draft:bench -w server --",
     "sync:bench": "npm run sync:bench -w server --",
-    "analytics:bench": "npm run analytics:bench -w server --"
+    "demo": "npm run demo:setup -w server -- --if-empty && concurrently -n api,web \"npm run demo -w server\" \"npm run dev -w client\"",
+    "demo:reset": "npm run demo:setup -w server",
+    "analytics:bench": "npm run analytics:bench -w server --",
+    "e2e": "playwright test"
   },
   "devDependencies": {
+    "@playwright/test": "^1.63.0",
     "concurrently": "^10.1.0"
-  }
+  },
+  "version": "1.0.0"
 }

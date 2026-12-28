@@ -13,6 +13,9 @@
     "rank:bench": "tsx --env-file-if-exists=../.env scripts/bench-ranking.ts",
     "draft:bench": "tsx --env-file-if-exists=../.env scripts/bench-drafts.ts",
     "sync:bench": "tsx --env-file-if-exists=../.env scripts/bench-sync.ts",
+    "start": "tsx src/index.ts",
+    "demo": "DEMO_MODE=1 tsx --env-file-if-exists=../.env src/index.ts",
+    "demo:setup": "tsx --env-file-if-exists=../.env scripts/demo.ts",
     "analytics:bench": "tsx --env-file-if-exists=../.env scripts/bench-analytics.ts"
   },
   "dependencies": {
@@ -23,6 +26,7 @@
     "helmet": "^9.0.0",
     "pdfjs-dist": "^6.5.438",
     "pg": "^8.23.1",
+    "tsx": "^4.23.16",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -32,7 +36,6 @@
     "@types/pg": "^8.23.1",
     "@types/supertest": "^7.2.1",
     "supertest": "^7.3.2",
-    "tsx": "^4.23.16",
     "typescript": "~6.0",
     "vitest": "^5.1.2"
   }

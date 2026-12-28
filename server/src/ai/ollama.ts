@@ -27,7 +27,7 @@ export function ollamaConfig(env: NodeJS.ProcessEnv = process.env): Options {
 /** Resumes and contacts are personal data: refuse any setting that would send them off this machine. */
 export function localOllamaUrl(value: string | undefined, model: string): URL {
   const url = new URL(value ?? "http://127.0.0.1:11434");
-  if (!["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)) {
+  if (!["127.0.0.1", "localhost", "[::1]", "host.docker.internal"].includes(url.hostname)) {
     throw new Error("OLLAMA_URL must point to this computer (127.0.0.1 or localhost)");
   }
   if (/cloud$/i.test(model)) throw new Error("The Ollama model must be a local model, not a cloud model");

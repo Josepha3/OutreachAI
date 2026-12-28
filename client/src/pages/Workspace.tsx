@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { ApiError, logout, type User } from "../api";
+import { ApiError, type AppConfig, logout, type User } from "../api";
 import { drafts, unsavedEmails, unsavedPicks } from "../drafts";
 import ContactsPage from "./ContactsPage";
 import DraftsPage from "./DraftsPage";
@@ -20,7 +20,7 @@ const views = {
 } as const;
 type View = keyof typeof views;
 
-type Props = { user: User; onSignedOut: () => void };
+type Props = { user: User; config: AppConfig; onSignedOut: () => void };
 
 // Where the server sends the browser back after Google's consent screen.
 const gmailMessages: Record<string, string> = {
@@ -32,7 +32,7 @@ const gmailMessages: Record<string, string> = {
 };
 const gmailResult = () => gmailMessages[new URLSearchParams(window.location.search).get("gmail") ?? ""] ?? "";
 
-export default function Workspace({ user, onSignedOut }: Props) {
+export default function Workspace({ user, config, onSignedOut }: Props) {
   const [gmailNotice] = useState(gmailResult);
   const [view, setView] = useState<View>(gmailNotice ? "drafts" : "dashboard");
   useEffect(() => {
@@ -104,7 +104,7 @@ export default function Workspace({ user, onSignedOut }: Props) {
           <DraftsPage user={user} onSignedOut={onSignedOut} active={view === "drafts"} gmailNotice={gmailNotice} />
         </div>
         <div className="stack" hidden={view !== "tracking"}>
-          <TrackingPage user={user} onSignedOut={onSignedOut} active={view === "tracking"} onOpenDrafts={() => setView("drafts")} />
+          <TrackingPage user={user} demo={config.demo} onSignedOut={onSignedOut} active={view === "tracking"} onOpenDrafts={() => setView("drafts")} />
         </div>
       </main>
     </div>

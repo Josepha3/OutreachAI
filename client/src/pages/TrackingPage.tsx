@@ -13,17 +13,10 @@ import {
   type TrackingState,
   type TrackingStatus,
   type User,
+  simulateReply,
 } from "../api";
+import { statusLabels } from "../labels";
 
-const statusLabels: Record<TrackingStatus, string> = {
-  awaiting_reply: "Awaiting reply",
-  replied: "Replied",
-  follow_up_due: "Follow-up due",
-  follow_up_drafted: "Follow-up drafted",
-  closed: "Closed",
-  uncertain: "Uncertain delivery",
-  bounced: "Bounced",
-};
 const sorts = {
   sent: "Newest sent",
   reply: "Latest reply",
@@ -43,15 +36,16 @@ const compare: Record<Sort, (a: Conversation, b: Conversation) => number> = {
 };
 const day = (value: string | null) => (value ? new Date(value).toLocaleDateString() : "—");
 
-type Props = { user: User; onSignedOut: () => void; active: boolean; onOpenDrafts: () => void };
+type Props = { demo: boolean; user: User; onSignedOut: () => void; active: boolean; onOpenDrafts: () => void };
 
-export default function TrackingPage({ user, onSignedOut, active, onOpenDrafts }: Props) {
+export default function TrackingPage({ demo, user, onSignedOut, active, onOpenDrafts }: Props) {
   const [state, setState] = useState<TrackingState | null>(null);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<TrackingStatus | "">("");
   const [sort, setSort] = useState<Sort>("sent");
   const [open, setOpen] = useState<{ id: number; detail: ConversationDetail | null } | null>(null);
   const [days, setDays] = useState("");
+  const [limit, setLimit] = useState(25);
   // What is running, so the right button can say so.
   const [busy, setBusy] = useState<"" | "sync" | "write" | "save">("");
   const [error, setError] = useState("");
@@ -126,6 +120,7 @@ export default function TrackingPage({ user, onSignedOut, active, onOpenDrafts }
     .filter((c) => !status || c.status === status)
     .filter((c) => !query || `${c.recipientName} ${c.recipientEmail} ${c.company} ${c.subject}`.toLowerCase().includes(query))
     .sort(compare[sort]);
+  const visible = shown.slice(0, limit);
   const due = conversations.filter((c) => c.status === "follow_up_due").length;
 
   return (
@@ -205,7 +200,7 @@ export default function TrackingPage({ user, onSignedOut, active, onOpenDrafts }
           <p><small>{state.simulatedCount} simulated emails are not listed: nothing was sent, so no one can reply.</small></p>
         )}
 
-        {shown.map((c) => (
+        {visible.map((c) => (
           <article key={c.id} className="conversation">
             <p>
               <strong>{c.recipientName}</strong> <small>{c.company || "Company unknown"}</small>
@@ -226,6 +221,15 @@ export default function TrackingPage({ user, onSignedOut, active, onOpenDrafts }
               <button type="button" className="link" aria-expanded={open?.id === c.id} onClick={() => toggle(c.id)}>
                 {open?.id === c.id ? "Hide conversation" : "View conversation"}
               </button>
+              {demo && c.status !== "replied" && c.status !== "closed" && c.status !== "uncertain" && (
+                <button type="button" className="link" disabled={busy !== ""} onClick={() =>
+                  run("save", async () => {
+                    await simulateReply(user.id, c.id);
+                    return "A pretend reply is waiting. Choose Sync now to pick it up.";
+                  })}>
+                  Simulate a reply
+                </button>
+              )}
               {c.status === "follow_up_drafted" && <button type="button" onClick={onOpenDrafts}>Review draft</button>}
               {(c.status === "follow_up_due" || (c.status === "awaiting_reply" && c.dueAt !== null)) && (
                 <button type="button" className={c.status === "follow_up_due" ? "" : "link"} disabled={busy !== ""} onClick={() => write(c)}>
@@ -274,6 +278,11 @@ export default function TrackingPage({ user, onSignedOut, active, onOpenDrafts }
               ))}
           </article>
         ))}
+        {shown.length > visible.length && (
+          <button type="button" className="secondary" onClick={() => setLimit((n) => n + 25)}>
+            Show more ({shown.length - visible.length} left)
+          </button>
+        )}
       </section>
     </>
   );

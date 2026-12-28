@@ -5,8 +5,10 @@ const address = /^[A-Za-z0-9!#$%&'*+/=?^_`{|}~.-]{1,64}@(?:[A-Za-z0-9](?:[A-Za-z
 // Domains that can never receive mail, such as the sample contacts.
 const reserved = /(\.(example|test|invalid|localhost)|[@.]example\.(com|net|org))$/i;
 
-export function recipientProblem(email: string): string | null {
+export function recipientProblem(email: string, simulated = false): string | null {
   if (!address.test(email)) return "This recipient address cannot be used for real email.";
+  // The demo only accepts addresses that could never receive mail.
+  if (simulated) return reserved.test(email) ? null : "Demo mode only accepts fictional addresses, such as name@company.example.";
   if (reserved.test(email)) return "This is a fictional sample address. Use simulated send for it.";
   return null;
 }

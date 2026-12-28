@@ -4,6 +4,7 @@ export type GmailConfig = {
   redirectUri: string;
   key: Buffer;
   dailyLimit: number;
+  simulated?: boolean; // demo mode: pretend Gmail, fictional addresses only
 };
 
 export const SEND_SCOPE = "https://www.googleapis.com/auth/gmail.send";

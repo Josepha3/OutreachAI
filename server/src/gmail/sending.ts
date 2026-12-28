@@ -136,7 +136,7 @@ function claim(pool: pg.Pool, config: GmailConfig, userId: number, draftId: numb
     if (account.email !== request.sender || draft.recipientEmail !== request.recipient) {
       throw new Refused("The sender or recipient changed. Check the details again.");
     }
-    const problem = recipientProblem(draft.recipientEmail);
+    const problem = recipientProblem(draft.recipientEmail, config.simulated);
     if (problem) throw new Refused(problem, 400);
     if ((await usedToday(client, userId)) >= config.dailyLimit) {
       throw new Refused(`You reached the limit of ${config.dailyLimit} real emails in 24 hours`, 429);

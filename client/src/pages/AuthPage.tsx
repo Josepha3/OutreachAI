@@ -1,9 +1,9 @@
 import { type FormEvent, useState } from "react";
 import { login, register, type User } from "../api";
 
-type Props = { initialError: string; onSignedIn: (user: User) => void };
+type Props = { initialError: string; demo: boolean; onSignedIn: (user: User) => void };
 
-export default function AuthPage({ initialError, onSignedIn }: Props) {
+export default function AuthPage({ initialError, demo, onSignedIn }: Props) {
   const [creating, setCreating] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -22,12 +22,26 @@ export default function AuthPage({ initialError, onSignedIn }: Props) {
     }
   }
 
+  async function openDemo() {
+    setBusy(true);
+    setError("");
+    try {
+      // The public demo login: it only exists in the demo database.
+      onSignedIn(await login({ email: "demo@outreachai.example", password: "demo-outreachai-password" }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unexpected error");
+      setBusy(false);
+    }
+  }
+
   return (
     <main className="narrow">
       <header>
         <h1>OutreachAI</h1>
-        <p>{creating ? "Create your account" : "Log in to your account"}</p>
+        <p className="hint">Personal, human-approved outreach, drafted on your own computer.</p>
+        <h2>{creating ? "Create your account" : "Log in to your account"}</h2>
       </header>
+      {demo && <button type="button" disabled={busy} onClick={openDemo}>Explore the demo</button>}
 
       <form className="card" onSubmit={submit}>
         <label>

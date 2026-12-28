@@ -1,4 +1,5 @@
 import cookieParser from "cookie-parser";
+import { resolve } from "node:path";
 import express, { type ErrorRequestHandler } from "express";
 import { rateLimit } from "express-rate-limit";
 import helmet from "helmet";
@@ -9,6 +10,8 @@ import { createOllamaChat, ollamaConfig, type Chat } from "./ai/ollama.js";
 import { authRoutes } from "./auth/routes.js";
 import { requireAuth } from "./auth/session.js";
 import { contactRoutes } from "./contacts/routes.js";
+import { connectDemoGmail, demoRoutes } from "./demo/routes.js";
+import type { DemoGmail } from "./demo/gmail.js";
 import { requireCsrfHeader } from "./csrf.js";
 import { draftRoutes } from "./drafts/routes.js";
 import { CALLBACK_PATH, gmailConfig } from "./gmail/config.js";
@@ -27,6 +30,11 @@ const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
   res.status(status).json({ error: message });
 };
 
+type Options = {
+  staticDir?: string | null; // the built web app, when there is no separate web server
+  demo?: { gmail: DemoGmail; sampleAi: boolean } | null;
+};
+
 /** Builds the app without listening, so tests can drive it directly. */
 export function createApp(
   pool: pg.Pool,
@@ -35,6 +43,7 @@ export function createApp(
   gmail: Gmail = { config: gmailConfig(), fetch },
   // Automated tests pass their own token.
   automationToken = process.env.NODE_ENV === "test" ? undefined : process.env.AUTOMATION_TOKEN,
+  { staticDir = null, demo = null }: Options = {},
 ) {
   const app = express();
   app.use(helmet());
@@ -51,7 +60,19 @@ export function createApp(
     await pool.query("SELECT 1");
     res.json({ status: "ok" });
   });
+  // Tells the page whether to show the demo banner. Nothing private.
+  app.get("/api/config", (_req, res) => {
+    res.json({ demo: demo !== null, sampleAi: demo?.sampleAi ?? false });
+  });
   app.use("/api/auth", authRoutes(pool));
+  if (demo) {
+    app.use("/api/demo", requireAuth(pool), demoRoutes(pool, demo.gmail));
+    // There is no Google in demo mode: connecting just creates the pretend account.
+    app.post("/api/gmail/connect", requireAuth(pool), async (req, res) => {
+      await connectDemoGmail(pool, res.locals.userId, req.body?.tracking === true);
+      res.json({ url: "/?gmail=connected" });
+    });
+  }
   app.get(CALLBACK_PATH, gmailCallback(pool, gmail)); // no session cookie on Google's redirect
   app.use("/api/gmail", requireAuth(pool), gmailRoutes(pool, gmail));
   app.use("/api/contacts/import", requireAuth(pool), importRoutes(pool));
@@ -64,6 +85,10 @@ export function createApp(
   app.use("/api/analytics", requireAuth(pool), analyticsRoutes(pool));
   // Not under /api, so the web server never forwards browsers to it.
   app.use("/internal/automation", automationRoutes(pool, gmail, automationToken));
+  if (staticDir) {
+    const root = resolve(staticDir);
+    app.use(express.static(root, { index: "index.html" }));
+  }
   app.use((_req, res) => {
     res.status(404).json({ error: "Not found" });
   });
