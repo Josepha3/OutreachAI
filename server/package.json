@@ -11,7 +11,8 @@
     "db:claim": "tsx --env-file=../.env src/db/claim.ts",
     "ai:check": "tsx --env-file-if-exists=../.env scripts/check-ai.ts",
     "rank:bench": "tsx --env-file-if-exists=../.env scripts/bench-ranking.ts",
-    "draft:bench": "tsx --env-file-if-exists=../.env scripts/bench-drafts.ts"
+    "draft:bench": "tsx --env-file-if-exists=../.env scripts/bench-drafts.ts",
+    "sync:bench": "tsx --env-file-if-exists=../.env scripts/bench-sync.ts"
   },
   "dependencies": {
     "cookie-parser": "^1.4.7",

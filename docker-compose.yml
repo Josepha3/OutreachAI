@@ -14,5 +14,22 @@ services:
       test: ["CMD-SHELL", "pg_isready -U outreach -d outreachai"]
       interval: 5s
       retries: 10
+  # Optional scheduler. Start with: docker compose --profile automation up -d
+  # It only calls the OutreachAI API with a token. It has no database or Gmail access.
+  n8n:
+    profiles: ["automation"]
+    image: n8nio/n8n:2.49.9
+    # Lets n8n reach the API on 127.0.0.1 without exposing the API to the network.
+    # Docker Desktop: enable Settings > Resources > Network > host networking.
+    network_mode: host
+    environment:
+      N8N_LISTEN_ADDRESS: 127.0.0.1
+      N8N_PORT: "5678"
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+    volumes:
+      - n8ndata:/home/node/.n8n
+      - ./n8n:/workflows:ro
 volumes:
   pgdata:
+  n8ndata:

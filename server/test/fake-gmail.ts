@@ -72,7 +72,10 @@ export class FakeGmail {
     if (this.readStatus !== 200) return reply(this.readStatus);
     if (path === "/profile") return reply(200, { historyId: String(this.counter) });
     if (path === "/history") {
-      if (this.historyExpired) return reply(404);
+      if (this.historyExpired) {
+        this.historyExpired = false; // a cursor obtained after this works again
+        return reply(404);
+      }
       const after = this.history.filter((h) => h.id > Number(url.searchParams.get("startHistoryId")));
       const start = Number(url.searchParams.get("pageToken") ?? 0);
       const page = after.slice(start, start + this.pageSize);

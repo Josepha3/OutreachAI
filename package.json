@@ -18,7 +18,8 @@
     "db:claim": "npm run db:claim -w server --",
     "ai:check": "npm run ai:check -w server",
     "rank:bench": "npm run rank:bench -w server --",
-    "draft:bench": "npm run draft:bench -w server --"
+    "draft:bench": "npm run draft:bench -w server --",
+    "sync:bench": "npm run sync:bench -w server --"
   },
   "devDependencies": {
     "concurrently": "^10.1.0"
