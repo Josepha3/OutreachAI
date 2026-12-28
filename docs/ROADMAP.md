@@ -11,27 +11,25 @@ Each phase ends with working, tested software and one commit or more.
 | 5 | Ranking (done) | Describe a goal, get contacts ranked with reasons | Scoring, embeddings, evaluation |
 | 6 | Drafts and demo mode (done) | Generate, edit, approve; "send" to a fake mailbox | State machines, prompt injection |
 | 7 | Gmail (done) | Send approved mail for real | OAuth, token encryption, idempotency, retries |
-| 8 | Replies and follow-ups (built, verify locally; see `PHASE8.md`) | Detect replies, get reminders (n8n) | Scheduling, webhooks |
-| 9 | Dashboard | Charts of campaign results (Recharts) | SQL aggregation |
-| 10 | Release | One-command Docker start, browser tests, demo script | Containers, CI/CD |
+| 8 | Replies and follow-ups (done) | Detect replies, get reminders (n8n) | Scheduling, webhooks |
+| 9 | Dashboard (done; see `PHASE9.md`) | Charts of campaign results (Recharts) | SQL aggregation |
+| 10 | Release (built; manual checks in `PHASE10.md` pending) | One-command Docker start, browser tests, demo script | Containers, CI/CD |
 
 Automated tests and CI start in Phase 1 and grow with each phase.
 
 ## Folder structure
 
-Items marked (later) do not exist yet.
-
 ```
 outreachai/
   client/src/            React app
     pages/               login and one page per tab
-    components/          (later)
-  server/src/
-    auth/ contacts/ import/ resume/ ranking/ drafts/ gmail/ tracking/ ai/   one folder per feature
+    components/        server/src/
+    auth/ contacts/ import/ resume/ ranking/ drafts/ gmail/ tracking/ analytics/ demo/ ai/
     db/                  migrations, pool, seed
   server/test/
   n8n/                   importable scheduled workflows
-  samples/               test CSV with errors; fictional resume (later)
+  samples/               test CSV with errors; 
+  e2e/                   browser tests
   docs/
   .github/workflows/     CI
   docker-compose.yml
