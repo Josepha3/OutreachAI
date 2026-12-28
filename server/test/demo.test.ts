@@ -89,7 +89,7 @@ describe("demo routes", () => {
     expect((await reply(bob, { conversationId: id })).status).toBe(404);
     expect((await reply(alice, { conversationId: "1" })).status).toBe(400);
     expect((await reply(alice, { conversationId: id })).status).toBe(204);
-    expect((await alice.post("/api/demo/reply").send({ conversationId: id })).status).toBe(403); // no CSRF header
+    expect((await request(app).post("/api/demo/reply").send({ conversationId: id })).status).toBe(403); // no CSRF header
   });
 });
 
