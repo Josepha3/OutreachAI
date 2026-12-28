@@ -46,7 +46,9 @@ export function createApp(
   { staticDir = null, demo = null }: Options = {},
 ) {
   const app = express();
-  app.use(helmet());
+  // Serving the page itself means running locally over plain HTTP: do not make browsers
+  // rewrite its requests to HTTPS. A public deployment redirects to HTTPS in front of the app.
+  app.use(helmet({ contentSecurityPolicy: { directives: staticDir ? { "upgrade-insecure-requests": null } : {} } }));
   app.use(rateLimit({ windowMs: 60_000, limit: 300, standardHeaders: "draft-8", legacyHeaders: false }));
   app.use("/api", (_req, res, next) => {
     res.set("Cache-Control", "no-store"); // private data must not be cached

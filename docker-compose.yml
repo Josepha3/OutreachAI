@@ -14,6 +14,47 @@ services:
       test: ["CMD-SHELL", "pg_isready -U outreach -d outreachai"]
       interval: 5s
       retries: 10
+  # The whole application, built from this folder: docker compose --profile app up -d --build
+  # then open http://localhost:5173. Ollama keeps running on your computer, outside Docker.
+  app:
+    profiles: ["app"]
+    build: .
+    image: outreachai
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://outreach:${POSTGRES_PASSWORD}@db:5432/outreachai
+      OLLAMA_URL: http://host.docker.internal:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:7b}
+      OLLAMA_EMBED_MODEL: ${OLLAMA_EMBED_MODEL:-nomic-embed-text}
+      OLLAMA_TIMEOUT_MS: ${OLLAMA_TIMEOUT_MS:-180000}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY:-}
+      GMAIL_DAILY_LIMIT: ${GMAIL_DAILY_LIMIT:-20}
+      AUTOMATION_TOKEN: ${AUTOMATION_TOKEN:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:5173:4000" # the browser, and Google's redirect back to the app
+      - "127.0.0.1:4000:4000" # n8n
+    restart: unless-stopped
+  # Fictional data, no Google, no model: docker compose --profile demo up -d --build
+  # then open http://localhost:8080.
+  demo:
+    profiles: ["demo"]
+    build: .
+    image: outreachai
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DEMO_MODE: "1"
+      DEMO_DATABASE_URL: postgres://outreach:${POSTGRES_PASSWORD}@db:5432/outreachai_demo
+    command: ["sh", "-c", "node --import tsx scripts/demo.ts --if-empty && exec node --import tsx src/index.ts"]
+    ports:
+      - "127.0.0.1:${DEMO_PORT:-8080}:4000"
   # Optional scheduler. Start with: docker compose --profile automation up -d
   # It only calls the OutreachAI API with a token. It has no database or Gmail access.
   n8n:

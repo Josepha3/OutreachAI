@@ -1,0 +1,14 @@
+# Only what the image needs. Secrets and local files must never enter it.
+**
+!package.json
+!package-lock.json
+!server/package.json
+!server/tsconfig.json
+!server/src/**
+!server/scripts/demo.ts
+!client/package.json
+!client/tsconfig.json
+!client/index.html
+!client/vite.config.ts
+!client/src/**
+!client/public/**

@@ -21,7 +21,17 @@ const app = createApp(pool, chat, embedder, gmail, settings.demo ? "" : undefine
   staticDir: settings.staticDir,
   demo: demoGmail ? { gmail: demoGmail, sampleAi: settings.sampleAi } : null,
 });
-app.listen(settings.port, settings.host, (error) => {
+const server = app.listen(settings.port, settings.host, (error) => {
   if (error) throw error;
   console.log(`API listening on http://${settings.host}:${settings.port}${settings.demo ? " (DEMO MODE: nothing is real)" : ""}`);
 });
+
+// Let requests in progress finish, including a send, before stopping. A second signal or
+// ten seconds ends it anyway; an interrupted send is then reported as uncertain, never retried.
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+  process.once(signal, () => {
+    setTimeout(() => process.exit(1), 10_000).unref();
+    server.close(() => void pool.end().then(() => process.exit(0)));
+    server.closeIdleConnections();
+  });
+}
